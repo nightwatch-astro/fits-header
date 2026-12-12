@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/nightwatch-astro/fits-header/compare/v0.5.0...v0.5.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** update cargo minor and patch ([#38](https://github.com/nightwatch-astro/fits-header/issues/38)) ([f7c8e2d](https://github.com/nightwatch-astro/fits-header/commit/f7c8e2d1a801427342b1e5c55b0a3731661b6d3a))
+
 ## [0.5.0](https://github.com/nightwatch-astro/fits-header/compare/v0.4.3...v0.5.0) (2026-10-19)
 
 
