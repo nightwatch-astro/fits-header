@@ -23,7 +23,10 @@ jobs:
       fail-fast: false
       matrix:
         # Verify the crate stays MSVC-safe and std-only across platforms.
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Pull requests build on Linux and Windows. Pushes to main, manual
+        # runs and release PRs add macOS, so a regression there still shows up
+        # before a release.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
