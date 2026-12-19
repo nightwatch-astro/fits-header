@@ -26,10 +26,9 @@ jobs:
     permissions:
       contents: read
     with:
+      # Only the heavy lane matters here, and it is hosted, so plan starts no selector.
+      lanes: '{"lanes":{"heavy":{"tier":"heavy","class":"hosted"}}}'
       nightly-changed: ${{ needs.since.outputs.changed }}
-      blacksmith-enabled: ${{ vars.BLACKSMITH_ENABLED }}
-    secrets:
-      RUNNER_SELECT_APP_KEY: ${{ secrets.RUNNER_SELECT_APP_KEY }}
 
   heavy:
     needs: plan
