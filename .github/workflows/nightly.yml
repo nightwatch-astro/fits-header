@@ -1,7 +1,7 @@
 # Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
 #
 # Runs the heavy tier every night, unless main has no commit since the last green nightly.
-# Routing is best-effort: the pool when a heavy runner is idle, else the hosted fallback.
+# The heavy jobs run on hosted runners.
 name: nightly
 
 on:
