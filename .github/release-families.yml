@@ -1,0 +1,20 @@
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
+#
+# The tag-family table that rc-gate reads (srobroek/ci-workflows docs/rc-gate.md). The release PR
+# runs the heavy tier on its head (require-rc false), and rc-gate posts release/rc-gate from that run.
+version: 1
+base-branch: main
+release-workflow: .github/workflows/release-please.yml
+release-please-config: release-please-config.json
+release-please-manifest: .release-please-manifest.json
+release-pr:
+  head-ref: "release-please--*"
+heavy:
+  job: "heavy / heavy-gate"
+  workflow: .github/workflows/ci.yml
+components:
+  - name: fits-header
+    path: "."
+    require-rc: false
+    families:
+      - {kind: stable, prefix: ""}

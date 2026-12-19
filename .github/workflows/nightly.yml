@@ -1,0 +1,38 @@
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
+#
+# Runs the heavy tier every night, unless main has no commit since the last green nightly.
+# Routing is best-effort: the pool when a heavy runner is idle, else the hosted fallback.
+name: nightly
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  since:
+    uses: srobroek/ci-workflows/.github/workflows/nightly-since.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
+    permissions:
+      contents: read
+      actions: read
+
+  plan:
+    needs: since
+    if: ${{ !cancelled() }}
+    uses: srobroek/ci-workflows/.github/workflows/plan.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
+    permissions:
+      contents: read
+    with:
+      nightly-changed: ${{ needs.since.outputs.changed }}
+      blacksmith-enabled: ${{ vars.BLACKSMITH_ENABLED }}
+    secrets:
+      RUNNER_SELECT_APP_KEY: ${{ secrets.RUNNER_SELECT_APP_KEY }}
+
+  heavy:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.heavy == 'true' }}
+    uses: ./.github/workflows/heavy.yml
+    permissions:
+      contents: read
