@@ -1,5 +1,5 @@
 lanes:
-  lint: {tier: pr}
+  lint: {tier: pr, events: [pull_request]}
   # Heavy: the Linux leg of the rust job.
   rust:
     class: heavy

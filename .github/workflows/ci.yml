@@ -83,11 +83,11 @@ jobs:
           install: none
 
       - name: Format
-        if: ${{ github.event_name != 'merge_group' }}
+        if: ${{ github.event_name == 'pull_request' }}
         run: cargo fmt --check
 
       - name: Clippy
-        if: ${{ github.event_name != 'merge_group' }}
+        if: ${{ github.event_name == 'pull_request' }}
         run: cargo clippy --all-targets --all-features
 
       - name: Test
