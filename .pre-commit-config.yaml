@@ -7,7 +7,7 @@ default_stages: [pre-commit]
 
 # Never reformat vendored / generated agentic tooling or the SpecKit scaffold —
 # those files are managed by APM / spec-kit, not by this repo's style rules.
-exclude: '^(\.claude/|\.agents/|\.codex/|\.specify/|apm_modules/)'
+exclude: '^(\.claude/|\.agents/|\.codex/|\.specify/|apm_modules/|signatures/)'
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
