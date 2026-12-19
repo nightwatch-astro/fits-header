@@ -1,0 +1,16 @@
+lanes:
+  lint: {}
+  # Heavy: the Linux leg of the rust job. The Windows and macOS legs run hosted.
+  rust:
+    class: heavy
+    jobs: 1
+  # Hosted only: these audits gain nothing from the pool.
+  supply-chain:
+    class: hosted
+  security:
+    class: hosted
+  secrets-scan:
+    class: hosted
+  pr-title:
+    class: hosted
+    events: [pull_request]
