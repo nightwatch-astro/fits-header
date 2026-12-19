@@ -14,9 +14,9 @@ on:
 
 permissions: {}
 
-# A new push cancels the PR's older run. Runs on main are never cancelled.
+# A new push cancels the PR's older run. Other runs get their own group and are never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
