@@ -9,7 +9,8 @@ on:
     branches: [main]
   pull_request:
     # edited: a retitled PR runs pr-title again. ready_for_review: ci-gate fails on a draft.
-    types: [opened, edited, synchronize, reopened, ready_for_review]
+    # labeled: the ci:heavy label starts a run that includes the heavy tier.
+    types: [opened, edited, synchronize, reopened, ready_for_review, labeled]
   # The merge queue runs CI on each entry; ci-gate is the required check there too.
   merge_group:
   workflow_dispatch:
@@ -24,7 +25,7 @@ concurrency:
 jobs:
   # Decides which lanes run and where. The lanes are in .github/ci-lanes.yml.
   plan:
-    uses: srobroek/ci-workflows/.github/workflows/plan.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    uses: srobroek/ci-workflows/.github/workflows/plan.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions:
       contents: read
     with:
@@ -38,7 +39,7 @@ jobs:
   lint:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
-    uses: srobroek/ci-workflows/.github/workflows/lint.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    uses: srobroek/ci-workflows/.github/workflows/lint.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions:
       contents: read
     with:
@@ -46,23 +47,15 @@ jobs:
       runs-on: ${{ needs.plan.outputs.runs-on-light }}
 
   # Stays local: the shared test.yml runs nextest with --locked, and this job also checks
-  # rustdoc and keeps the repository's per-platform matrix. The Linux leg is routed.
+  # rustdoc. It runs on Linux only; the Windows and macOS legs are the heavy tier (heavy.yml).
   rust:
     name: fmt · clippy · test
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).rust }}
-    runs-on: ${{ matrix.os == 'ubuntu-latest' && fromJSON(needs.plan.outputs.runs-on-heavy || '"ubuntu-latest"') || matrix.os }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runs-on-heavy || '"ubuntu-latest"') }}
     timeout-minutes: 30
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        # Verify the crate stays MSVC-safe and std-only across platforms.
-        # Pull requests build on Linux and Windows. Pushes to main, manual
-        # runs and release PRs add macOS, so a regression there still shows
-        # up before a release.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
     defaults:
       run:
         shell: bash
@@ -85,14 +78,16 @@ jobs:
 
       # Caches follow srobroek/ci-workflows docs/caching.md: rust-cache on hosted runners, the
       # host's sccache on the pool. Only trusted runs save.
-      - uses: srobroek/ci-workflows/actions/setup-ci@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+      - uses: srobroek/ci-workflows/actions/setup-ci@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
         with:
           install: none
 
       - name: Format
+        if: ${{ github.event_name == 'pull_request' }}
         run: cargo fmt --check
 
       - name: Clippy
+        if: ${{ github.event_name == 'pull_request' }}
         run: cargo clippy --all-targets --all-features
 
       - name: Test
@@ -104,14 +99,14 @@ jobs:
   supply-chain:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['supply-chain'] }}
-    uses: srobroek/ci-workflows/.github/workflows/supply-chain.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    uses: srobroek/ci-workflows/.github/workflows/supply-chain.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions:
       contents: read
 
   security:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).security }}
-    uses: srobroek/ci-workflows/.github/workflows/security.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    uses: srobroek/ci-workflows/.github/workflows/security.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions:
       contents: read
       actions: read
@@ -119,20 +114,30 @@ jobs:
   secrets-scan:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['secrets-scan'] }}
-    uses: srobroek/ci-workflows/.github/workflows/secrets-scan.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    uses: srobroek/ci-workflows/.github/workflows/secrets-scan.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions:
       contents: read
 
   pr-title:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['pr-title'] }}
-    uses: srobroek/ci-workflows/.github/workflows/pr-title.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    uses: srobroek/ci-workflows/.github/workflows/pr-title.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions: {}
+
+  # The heavy tier (docs/test-tiers.md): Windows and macOS. It runs on dispatch, the ci:heavy
+  # label and a release PR, and nightly in nightly.yml. Any other run skips it, and ci-gate
+  # accepts the skip. rc-gate reads this job's gate ("heavy / heavy-gate") on a release PR.
+  heavy:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).heavy }}
+    uses: ./.github/workflows/heavy.yml
+    permissions:
+      contents: read
 
   ci-gate:
     if: ${{ always() }}
-    needs: [plan, lint, rust, supply-chain, security, secrets-scan, pr-title]
-    uses: srobroek/ci-workflows/.github/workflows/ci-gate.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    needs: [plan, lint, rust, heavy, supply-chain, security, secrets-scan, pr-title]
+    uses: srobroek/ci-workflows/.github/workflows/ci-gate.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions: {}
     with:
       needs: ${{ toJSON(needs) }}
