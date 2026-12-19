@@ -27,6 +27,8 @@ jobs:
       contents: read
     with:
       bot-login: ${{ vars.RELEASE_APP_BOT_LOGIN }}
+      # The old workflow tested every release PR, so keep the local jobs on them.
+      release-pr-lanes: '["lint","rust"]'
       blacksmith-enabled: ${{ vars.BLACKSMITH_ENABLED }}
     secrets:
       RUNNER_SELECT_APP_KEY: ${{ secrets.RUNNER_SELECT_APP_KEY }}
