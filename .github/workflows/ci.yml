@@ -10,6 +10,8 @@ on:
   pull_request:
     # edited: a retitled PR runs pr-title again. ready_for_review: ci-gate fails on a draft.
     types: [opened, edited, synchronize, reopened, ready_for_review]
+  # The merge queue runs CI on each entry; ci-gate is the required check there too.
+  merge_group:
   workflow_dispatch:
 
 permissions: {}
