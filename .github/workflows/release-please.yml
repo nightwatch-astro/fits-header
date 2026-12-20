@@ -53,12 +53,10 @@ jobs:
       - name: Test before publishing
         run: cargo test --all-features
 
-      # Trusted publishing: exchange this workflow's OIDC identity for a
-      # short-lived crates.io token. No long-lived secret is stored.
-      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-        id: auth
-
-      - name: Publish to crates.io
-        run: cargo publish
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+      # The shared composite checks the tag against the families file, skips a version crates.io
+      # already has, exchanges this workflow's OIDC identity for a short-lived token and runs
+      # cargo publish --locked. The trusted publisher keeps naming this file and no environment.
+      - uses: srobroek/ci-workflows/actions/publish-crates@e2601ee30bda150d674c72f3210d7fdfb3098dbf # v1.6.0
+        with:
+          tag: ${{ needs.release-please.outputs.tag_name }}
+          environment: none
