@@ -1,8 +1,8 @@
-// Renovate config. It extends the shared ci-workflows preset (github>srobroek/ci-workflows//renovate/default)
+// Renovate config. It extends the shared ci-workflows preset (github>sjors-agentic/ci-workflows//renovate/default)
 // and keeps only what this repository needs beyond it.
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>srobroek/ci-workflows//renovate/default"],
+  "extends": ["github>sjors-agentic/ci-workflows//renovate/default"],
   // The pre-commit manager is off by default.
   "pre-commit": {
     "enabled": true

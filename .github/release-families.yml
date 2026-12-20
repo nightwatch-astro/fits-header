@@ -1,6 +1,6 @@
-# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
 #
-# The tag-family table that rc-gate reads (srobroek/ci-workflows docs/rc-gate.md). The release PR
+# The tag-family table that rc-gate reads (sjors-agentic/ci-workflows docs/rc-gate.md). The release PR
 # runs the heavy tier on its head (require-rc false), and rc-gate posts release/rc-gate from that run.
 version: 1
 base-branch: main
