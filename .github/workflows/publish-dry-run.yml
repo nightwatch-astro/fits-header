@@ -50,7 +50,7 @@ jobs:
           version=$(jq -er '."."' .release-please-manifest.json)
           echo "tag=${TAG_PREFIX}${version}" >> "$GITHUB_OUTPUT"
 
-      - uses: srobroek/ci-workflows/actions/publish-crates@e2601ee30bda150d674c72f3210d7fdfb3098dbf # v1.6.0
+      - uses: srobroek/ci-workflows/actions/publish-crates@8aeb68ea667aff69bbf8be6d42bab298a31d6041 # v1.9.0
         with:
           tag: ${{ steps.tag.outputs.tag }}
           environment: none
