@@ -43,8 +43,9 @@ jobs:
       # The one CI owner of cargo fmt and clippy: fmt --check, then clippy --all-targets --all-features -D warnings.
       clippy-features: all
 
-  # Stays local: this job also checks rustdoc. fmt and clippy belong to the lint job above. It
-  # runs on Linux only; the Windows and macOS legs are the heavy tier (heavy.yml).
+  # Stays local: this job also checks rustdoc, which test.yml does not. fmt and clippy belong to
+  # the lint job above. It runs on Linux only; the Windows and macOS legs are the heavy tier
+  # (heavy.yml).
   rust:
     name: test
     needs: plan
@@ -78,9 +79,16 @@ jobs:
       - uses: sjors-agentic/ci-workflows/actions/setup-ci@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           install: none
+          cargo-tools: cargo-nextest
 
+      # nextest with the ci profile (.config/nextest.toml): the 20 slowest tests go to the step
+      # summary, from the JUnit report. Doctests run once, on shard 1 (this job has one shard).
       - name: Test
-        run: cargo test --all-features
+        uses: sjors-agentic/ci-workflows/actions/test@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
+        with:
+          runner: nextest
+          features: all-features
+          doctests: true
 
       - name: Docs
         run: cargo doc --no-deps --all-features
