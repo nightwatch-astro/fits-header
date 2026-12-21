@@ -27,6 +27,10 @@ serde = { version = "1", features = ["derive"], optional = true }
 skymath = "0.7.0"
 
 [dev-dependencies]
+# Fuzz harnesses (tests/fuzz_*.rs): plain `cargo test` replays a bounded run; `cargo bolero test` fuzzes.
+bolero = "0.13.7"
+# Benchmarks (benches/fits-header.rs).
+divan = "0.1.16"
 # Property-based round-trip testing of the parse/to_bytes contract.
 proptest = "1"
 serde_json = "1.0.150"
@@ -39,6 +43,10 @@ all-features = true
 
 [lib]
 path = "src/lib.rs"
+
+[[bench]]
+name = "fits-header"
+harness = false
 
 [lints.rust]
 missing_docs = "warn"
