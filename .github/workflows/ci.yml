@@ -81,6 +81,16 @@ jobs:
           install: none
           cargo-tools: cargo-nextest
 
+      # The Bolero binary (tests/fuzz_parse.rs) is fuzzing, so no pull request runs it, release PRs
+      # and ci:heavy PRs included. The merge queue draws random inputs on top of the corpus replay
+      # (the generated-case variables below); a push and a dispatch replay the corpus, and the
+      # nightly fuzz job fuzzes (nightly.yml).
+      - name: Generated cases (merge queue)
+        if: ${{ github.event_name == 'merge_group' }}
+        run: |
+          echo "BOLERO_RANDOM_ITERATIONS=1000" >> "$GITHUB_ENV"
+          echo "FITS_HEADER_RANDOM_SEED=1" >> "$GITHUB_ENV"
+
       # nextest with the ci profile (.config/nextest.toml): the 20 slowest tests go to the step
       # summary, from the JUnit report. Doctests run once, on shard 1 (this job has one shard).
       - name: Test
@@ -89,6 +99,7 @@ jobs:
           runner: nextest
           features: all-features
           doctests: true
+          args: ${{ github.event_name == 'pull_request' && '-E "not binary(fuzz_parse)"' || '' }}
 
       - name: Docs
         run: cargo doc --no-deps --all-features

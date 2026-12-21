@@ -51,8 +51,21 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         run: cargo clippy --all-targets --all-features
 
+      # tests/fuzz_parse.rs is Bolero fuzzing: a pull request skips it (its test names start with
+      # fuzz_), release PRs and ci:heavy PRs included. Dispatch and the nightly schedule run every
+      # test, and the nightly schedule also draws random inputs.
       - name: Test
-        run: cargo test --all-features
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = schedule ]; then
+            export BOLERO_RANDOM_ITERATIONS=1000 FITS_HEADER_RANDOM_SEED=1
+          fi
+          if [ "$EVENT_NAME" = pull_request ]; then
+            cargo test --all-features -- --skip fuzz_
+          else
+            cargo test --all-features
+          fi
 
       - name: Docs
         run: cargo doc --no-deps --all-features
