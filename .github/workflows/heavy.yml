@@ -133,8 +133,13 @@ jobs:
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
 
+      # rust-toolchain.toml selects stable for a bare cargo, so RUSTUP_TOOLCHAIN names the minimum.
       - name: Check on the minimum Rust
-        run: cargo check --locked --all-features
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.msrv.outputs.version }}
+        run: |
+          rustc --version
+          cargo check --locked --all-features
 
   # Certifies fuzz_parse on the exact head of a release PR without running it in the pull_request
   # event. fuzz-head.yml runs it on Linux, Windows and macOS on the head commit when release-please
