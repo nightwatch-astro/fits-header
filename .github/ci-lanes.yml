@@ -1,20 +1,11 @@
 lanes:
   lint: {tier: pr, events: [pull_request]}
-  # Heavy: the Linux leg of the rust job.
-  rust:
-    class: heavy
-    jobs: 1
-  # The heavy tier: the Windows and macOS legs, hosted. No paths: a heavy lane takes none.
+  rust: {}
+  # The heavy tier: the Windows and macOS legs. No paths: a heavy lane takes none.
   heavy:
     tier: heavy
-    class: hosted
-  # Hosted only: these audits gain nothing from the pool.
-  supply-chain:
-    class: hosted
-  security:
-    class: hosted
-  secrets-scan:
-    class: hosted
+  supply-chain: {}
+  security: {}
+  secrets-scan: {}
   pr-title:
-    class: hosted
     events: [pull_request]
