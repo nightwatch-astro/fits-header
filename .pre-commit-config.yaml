@@ -2,7 +2,8 @@
 # Install with: pre-commit install -t pre-commit -t pre-push
 minimum_pre_commit_version: "3.5.0"
 
-# Hygiene + Rust checks run at commit time; only the secret scan runs on push.
+# Hygiene checks run at commit time. The Cargo hooks and the secret scan run on push: CI runs
+# this file through prek, and the shared lint job already owns cargo fmt and clippy there.
 default_stages: [pre-commit]
 
 # Never reformat vendored / generated agentic tooling or the SpecKit scaffold —
@@ -37,12 +38,14 @@ repos:
         language: system
         types: [rust]
         pass_filenames: false
+        stages: [pre-push]
       - id: cargo-clippy
         name: cargo clippy
         entry: cargo clippy --all-targets --all-features -- -D warnings
         language: system
         types: [rust]
         pass_filenames: false
+        stages: [pre-push]
 
   # Secret scan on push (defense in depth for a publishable crate).
   - repo: https://github.com/gitleaks/gitleaks

@@ -40,11 +40,13 @@ jobs:
       contents: read
     with:
       languages: '["rust"]'
+      # The one CI owner of cargo fmt and clippy: fmt --check, then clippy --all-targets --all-features -D warnings.
+      clippy-features: all
 
-  # Stays local: the shared test.yml runs nextest with --locked, and this job also checks
-  # rustdoc. It runs on Linux only; the Windows and macOS legs are the heavy tier (heavy.yml).
+  # Stays local: this job also checks rustdoc. fmt and clippy belong to the lint job above. It
+  # runs on Linux only; the Windows and macOS legs are the heavy tier (heavy.yml).
   rust:
-    name: fmt · clippy · test
+    name: test
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).rust }}
     runs-on: ubuntu-latest
@@ -76,14 +78,6 @@ jobs:
       - uses: sjors-agentic/ci-workflows/actions/setup-ci@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           install: none
-
-      - name: Format
-        if: ${{ github.event_name == 'pull_request' }}
-        run: cargo fmt --check
-
-      - name: Clippy
-        if: ${{ github.event_name == 'pull_request' }}
-        run: cargo clippy --all-targets --all-features
 
       - name: Test
         run: cargo test --all-features
