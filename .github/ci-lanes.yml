@@ -1,6 +1,36 @@
 lanes:
   lint: {tier: pr, events: [pull_request]}
-  rust: {}
+  # Build, test and rustdoc. A pull request that changes only the files below skips this lane. The
+  # list names what the crate never reads, so a new or unknown path still runs it. The last glob
+  # that matches decides; README.md and docs/guide.md stay in because src/lib.rs compiles them into
+  # the crate docs (include_str!). The merge queue forces the lane (force: below).
+  rust:
+    paths:
+      - "**"
+      - "!docs/**"
+      - "docs/guide.md"
+      - "!specs/**"
+      - "!.specify/**"
+      - "!.claude/**"
+      - "!.agents/**"
+      - "!.codex/**"
+      - "!.project-setup/**"
+      - "!archive/**"
+      - "!infrastructure/**"
+      - "!assets/**"
+      - "!signatures/**"
+      - "!AGENTS.md"
+      - "!CHANGELOG.md"
+      - "!CLA.md"
+      - "!CONTRIBUTING.md"
+      - "!RELEASING.md"
+      - "!STACK.md"
+      - "!LICENSE"
+      - "!apm.yml"
+      - "!apm.lock.yaml"
+      - "!.lsp.json"
+      - "!.release-please-manifest.json"
+      - "!release-please-config.json"
   # The heavy tier: the Windows and macOS legs. No paths: a heavy lane takes none.
   heavy:
     tier: heavy
@@ -9,3 +39,10 @@ lanes:
   secrets-scan: {}
   pr-title:
     events: [pull_request]
+# Setting force replaces the default (push, schedule, workflow_dispatch: all), so repeat it. The
+# merge queue runs every lane: a lane's paths never narrow the queue.
+force:
+  push: all
+  schedule: all
+  workflow_dispatch: all
+  merge_group: all
