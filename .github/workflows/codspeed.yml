@@ -26,7 +26,8 @@ jobs:
       contents: read
       id-token: write
     with:
-      setup: '{"tools": "rust", "install": "none"}'
+      # No mise.toml here: the hosted runner's rustup installs the toolchain that rust-toolchain.toml names.
+      setup: '{"install": "none"}'
       # The block installs cargo-codspeed 6.2.0, the version of codspeed-divan-compat in Cargo.lock.
       cargo-codspeed: 6.2.0
       mode: simulation,memory
