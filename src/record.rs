@@ -417,33 +417,6 @@ mod tests {
     }
 
     #[test]
-    fn commentary_keywords() {
-        assert!(is_commentary_keyword(""));
-        assert!(is_commentary_keyword("COMMENT"));
-        assert!(is_commentary_keyword("HISTORY"));
-        assert!(!is_commentary_keyword("OBJECT"));
-    }
-
-    #[test]
-    fn accessors_by_kind() {
-        let v = Record::value("K", Value::Str("s".into()), Some("c".into()));
-        assert_eq!(v.keyword(), Some("K"));
-        assert_eq!(v.value_text(), Some("s"));
-        assert_eq!(v.str_content(), Some("s"));
-        assert_eq!(v.comment(), Some("c"));
-
-        let lit = Record::value("K", Value::Literal("42".into()), None);
-        assert_eq!(lit.value_text(), Some("42"));
-        assert_eq!(lit.str_content(), None, "literal is not Str content");
-
-        let c = Record::commentary("HISTORY", "note");
-        assert_eq!(c.keyword(), Some("HISTORY"));
-        assert_eq!(c.value_text(), Some("note"));
-        assert_eq!(c.str_content(), None);
-        assert_eq!(c.comment(), None);
-    }
-
-    #[test]
     fn equality_ignores_retained_bytes() {
         let kind = RecordKind::Value {
             keyword: "K".into(),

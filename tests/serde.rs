@@ -10,11 +10,12 @@ use common::build;
 use fits_header::Header;
 
 #[test]
-fn header_json_roundtrip_is_semantically_equal() {
+fn header_json_roundtrip_is_semantically_equal_and_reserializes_to_fits() {
     let bytes = build(&[
         "SIMPLE  =                    T",
         "OBJECT  = 'M31     '",
         "EXPTIME = 120.0 / seconds",
+        "GAIN    = 120",
         "COMMENT a note",
         "HIERARCH ESO DET DIT = 10.0",
     ]);
@@ -23,13 +24,7 @@ fn header_json_roundtrip_is_semantically_equal() {
     let back: Header = serde_json::from_str(&json).unwrap();
     // Retained card bytes are #[serde(skip)]; equality is semantic, so this holds.
     assert_eq!(h, back);
-}
 
-#[test]
-fn deserialized_header_still_serializes_to_fits() {
-    let bytes = build(&["OBJECT  = 'M31     '", "GAIN    = 120"]);
-    let h = Header::parse(&bytes).unwrap();
-    let back: Header = serde_json::from_str(&serde_json::to_string(&h).unwrap()).unwrap();
     // The byte-backing is lost over JSON, so cards re-render: byte-exactness is not
     // promised, semantic round-trip is.
     let out = back.to_header_bytes();
