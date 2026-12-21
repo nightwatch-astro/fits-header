@@ -3,8 +3,8 @@ lanes:
   # Build, test and rustdoc. A pull request that changes only the files below skips this lane. The
   # list names single files and directories the crate neither compiles nor ships, so a new or
   # unknown path still runs the lane. docs/ and README.md stay in: Cargo.toml packages docs/** and
-  # src/lib.rs compiles README.md and docs/guide.md into the crate docs (include_str!). LICENSE stays in too: Cargo.toml packages
-  # it. The merge queue forces the lane (force: below).
+  # src/lib.rs compiles README.md and docs/guide.md into the crate docs (include_str!). LICENSE
+  # stays in too: Cargo.toml packages it. The merge queue forces the lane (force: below).
   rust:
     paths:
       - "**"
