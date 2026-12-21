@@ -87,6 +87,9 @@ jobs:
   # The declared minimum Rust: a locked, all-features check of the library on the head commit.
   # The toolchain is read from rust-version in Cargo.toml, so the two cannot drift apart. The
   # dev-dependencies need a newer Rust than the library, so this check leaves out the tests.
+  # The committed Cargo.lock stays at the newest patched versions. This job resolves its own
+  # lockfile in the runner workspace (rust-version aware), so the supply-chain lane keeps
+  # scanning the real lockfile.
   msrv:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -112,6 +115,13 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve a lockfile that fits the minimum Rust
+        # The runner's stable cargo picks the newest versions that still build on rust-version.
+        run: |
+          set -euo pipefail
+          rm -f Cargo.lock
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback cargo generate-lockfile
 
       - name: Install the minimum Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
