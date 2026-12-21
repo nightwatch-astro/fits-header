@@ -2,10 +2,24 @@
 #
 # The heavy tier (T3): the Windows and macOS legs. It runs on dispatch, the ci:heavy label, the
 # nightly schedule and the release PR, so a platform regression still blocks a release.
+#
+# A pull_request run leaves out the Bolero binary (fuzz_parse). Nightly and dispatch runs include
+# it. A release PR still certifies it on the exact head: exact-head-fuzz waits for the fuzz-head.yml
+# run on that commit (a push run, outside the pull_request event), and heavy-gate needs that job.
+#
+# A release PR is certified on its exact head by three more checks: msrv (a locked, all-features
+# cargo check on the rust-version in Cargo.toml), exact-head-fuzz, and the supply-chain job of the
+# calling run (heavy-gate reads its result). A release PR is one whose branch starts
+# release-please-- and whose author is the release App, as the planner reads it.
 name: heavy
 
 on:
   workflow_call:
+    inputs:
+      supply-chain-result:
+        description: Result of the calling run's supply-chain job. A release PR needs success.
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -70,14 +84,118 @@ jobs:
       - name: Docs
         run: cargo doc --no-deps --all-features
 
+  # The declared minimum Rust: a locked, all-features check of the library on the head commit.
+  # The toolchain is read from rust-version in Cargo.toml, so the two cannot drift apart. The
+  # dev-dependencies need a newer Rust than the library, so this check leaves out the tests.
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # On a PR, the head commit, as in cross-os.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Read rust-version
+        id: msrv
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^rust-version *= *"\([0-9][0-9.]*\)".*/\1/p' Cargo.toml | head -n 1)
+          if [ -z "$version" ]; then
+            echo "::error::Cargo.toml has no rust-version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install the minimum Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+
+      - name: Check on the minimum Rust
+        run: cargo check --locked --all-features
+
+  # Certifies fuzz_parse on the exact head of a release PR without running it in the pull_request
+  # event. fuzz-head.yml runs it on the head commit when release-please pushes the branch. This job
+  # waits for that run, so heavy / heavy-gate (which rc-gate reads) stays pending until it passes
+  # and fails when it fails or never appears. Any other event has nothing to wait for: the merge
+  # queue, a push, a dispatch and nightly run fuzz_parse themselves.
+  exact-head-fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for the fuzz-head run on the PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BOT_LOGIN: ${{ vars.RELEASE_APP_BOT_LOGIN }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != pull_request ] || [ "$HEAD_REPO" != "$REPO" ] || [[ "$HEAD_REF" != release-please--* ]] || [ -z "$BOT_LOGIN" ] || [ "$PR_AUTHOR" != "$BOT_LOGIN" ]; then
+            echo "Not a release PR: nothing to wait for."
+            exit 0
+          fi
+          started=$SECONDS
+          while :; do
+            row=$(gh api "repos/$REPO/actions/workflows/fuzz-head.yml/runs?head_sha=$HEAD_SHA&per_page=30" \
+              --jq '.workflow_runs | sort_by(.created_at) | (last // empty) | "\(.status) \(.conclusion // "-") \(.html_url)"')
+            if [ -n "$row" ]; then
+              read -r status conclusion url <<<"$row"
+              if [ "$status" = completed ]; then
+                if [ "$conclusion" = success ]; then
+                  echo "fuzz_parse passed on $HEAD_SHA: $url"
+                  exit 0
+                fi
+                echo "::error::fuzz-head ended $conclusion on $HEAD_SHA: $url"
+                exit 1
+              fi
+              echo "fuzz-head is $status on $HEAD_SHA: $url"
+            elif [ $((SECONDS - started)) -ge 600 ]; then
+              echo "::error::No fuzz-head run on $HEAD_SHA. Run the fuzz-head workflow on branch $HEAD_REF, then re-run this job."
+              exit 1
+            else
+              echo "No fuzz-head run on $HEAD_SHA yet."
+            fi
+            if [ $((SECONDS - started)) -ge 2700 ]; then
+              echo "::error::fuzz-head did not finish on $HEAD_SHA within 45 minutes."
+              exit 1
+            fi
+            sleep 30
+          done
+
   # A plain job, not a call to ci-gate.yml: rc-gate looks for the job named "heavy / heavy-gate".
   heavy-gate:
     if: ${{ always() }}
-    needs: [cross-os]
+    needs: [cross-os, msrv, exact-head-fuzz]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - env:
           NEEDS: ${{ toJSON(needs) }}
-        run: jq -e 'to_entries | all(.value.result == "success")' <<<"$NEEDS"
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BOT_LOGIN: ${{ vars.RELEASE_APP_BOT_LOGIN }}
+          SUPPLY_CHAIN: ${{ inputs.supply-chain-result }}
+        run: |
+          set -euo pipefail
+          jq -e 'to_entries | all(.value.result == "success")' <<<"$NEEDS"
+          # A release PR is certified only with its supply-chain audit and dependency review passed.
+          if [ "$EVENT_NAME" = pull_request ] && [[ "$HEAD_REF" == release-please--* ]] && [ -n "$BOT_LOGIN" ] && [ "$PR_AUTHOR" = "$BOT_LOGIN" ] && [ "$SUPPLY_CHAIN" != success ]; then
+            echo "::error::supply-chain result is '${SUPPLY_CHAIN:-missing}'; a release PR needs success"
+            exit 1
+          fi

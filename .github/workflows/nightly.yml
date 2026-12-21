@@ -36,6 +36,7 @@ jobs:
     uses: ./.github/workflows/heavy.yml
     permissions:
       contents: read
+      actions: read
 
   # tests/fuzz_parse.rs: the Bolero harnesses never run on a PR. This job fuzzes them; the heavy
   # job above also replays the corpus with random inputs. Routing is best-effort (hosted runner).

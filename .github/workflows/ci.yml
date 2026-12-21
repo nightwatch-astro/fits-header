@@ -30,7 +30,9 @@ jobs:
     with:
       bot-login: ${{ vars.RELEASE_APP_BOT_LOGIN }}
       # The old workflow tested every release PR, so keep the local jobs on them.
-      release-pr-lanes: '["lint","rust"]'
+      # supply-chain stays: a changelog-only release PR still gets its dependency review, and the
+      # certification in heavy.yml (heavy-gate) waits for it.
+      release-pr-lanes: '["lint","rust","supply-chain"]'
 
   lint:
     needs: plan
@@ -121,6 +123,12 @@ jobs:
 
   secrets-scan:
     needs: plan
+    with:
+      # A release PR gets a full audit, not the diff of its changed files: a changelog or manifest
+      # edit would otherwise audit nothing. The dependency review still compares the PR's base and
+      # head. v3.0.0 audits the PR's merge checkout and has no `ref` input, so the exact head is a
+      # central ask; heavy-gate requires this job on a release PR.
+      mode: ${{ (github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--') && vars.RELEASE_APP_BOT_LOGIN != '' && github.event.pull_request.user.login == vars.RELEASE_APP_BOT_LOGIN) && 'full' || 'auto' }}
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['secrets-scan'] }}
     uses: sjors-agentic/ci-workflows/.github/workflows/secrets-scan.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions:
@@ -134,9 +142,12 @@ jobs:
 
   # The heavy tier (docs/test-tiers.md): Windows and macOS. It runs on dispatch, the ci:heavy
   # label and a release PR, and nightly in nightly.yml. Any other run skips it, and ci-gate
-  # accepts the skip. rc-gate reads this job's gate ("heavy / heavy-gate") on a release PR.
+  # accepts the skip. rc-gate reads this job's gate ("heavy / heavy-gate") on a release PR. On a
+  # release PR that gate also waits for the fuzz-head.yml run on the head commit
+  # (actions: read lets it look the run up) and for the supply-chain job. Every heavy run also
+  # checks the crate on its declared rust-version.
   heavy:
-    needs: plan
+    needs: [plan, supply-chain]
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).heavy }}
     uses: ./.github/workflows/heavy.yml
     permissions:
@@ -151,3 +162,7 @@ jobs:
       needs: ${{ toJSON(needs) }}
       plan: ${{ needs.plan.outputs.lanes }}
       planner: plan
+      actions: read
+    with:
+      # heavy-gate requires this to be success on a release PR, so certification waits for the audit.
+      supply-chain-result: ${{ needs.supply-chain.result }}

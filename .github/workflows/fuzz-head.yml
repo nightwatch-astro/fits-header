@@ -1,0 +1,52 @@
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
+#
+# Replays the Bolero harnesses (tests/fuzz_parse.rs) on the exact head commit of a release PR, on
+# Linux, outside the pull_request event: pull requests leave fuzz_parse out.
+# release-please pushes the release branch, and that push starts this run. heavy / heavy-gate in
+# heavy.yml waits for the run on the PR head, so release certification still covers the exact head.
+# To rerun it by hand, dispatch this workflow on the release branch, then re-run the heavy jobs.
+name: fuzz-head
+
+on:
+  push:
+    branches: ["release-please--**"]
+  workflow_dispatch:
+
+permissions: {}
+
+# A new push to the branch cancels the run for the older head.
+concurrency:
+  group: fuzz-head-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: "-D warnings"
+      # No incremental artifacts (sccache cannot cache them).
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
+        with:
+          install: none
+          cargo-tools: cargo-nextest
+
+      - name: Fuzz
+        run: cargo nextest run --profile ci --locked --all-features -E 'binary(fuzz_parse)'
