@@ -322,10 +322,6 @@ mod tests {
         assert_eq!(true.into_value(), Value::Literal("T".to_string()));
         assert_eq!(false.into_value(), Value::Literal("F".to_string()));
         assert_eq!(
-            Literal("007").into_value(),
-            Value::Literal("007".to_string())
-        );
-        assert_eq!(
             Fixed(1.5, 3).into_value(),
             Value::Literal("1.500".to_string())
         );
@@ -337,11 +333,6 @@ mod tests {
             Sci(1234.0, 1).into_value(),
             Value::Literal("1E3".to_string())
         );
-        assert_eq!("s".into_value(), Value::Str("s".to_string()));
-        assert_eq!((&"s".to_string()).into_value(), Value::Str("s".to_string()));
-        assert_eq!(42u8.into_value(), Value::Literal("42".to_string()));
-        assert_eq!((-3isize).into_value(), Value::Literal("-3".to_string()));
-        assert_eq!(2.5f32.into_value(), Value::Literal("2.5".to_string()));
     }
 
     #[test]

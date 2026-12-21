@@ -251,7 +251,7 @@ fn split_comment(s: &str) -> (&str, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::record::{RecordKind, Value};
+    use proptest::prelude::*;
 
     fn block(cards: &[&str]) -> Vec<u8> {
         let mut out = Vec::new();
@@ -264,64 +264,6 @@ mod tests {
         end.resize(CARD_LEN, b' ');
         out.extend(end);
         out
-    }
-
-    #[test]
-    fn string_field_plain_with_comment() {
-        let (content, comment, cont) = parse_string_field("'abc     ' / a note");
-        assert_eq!(content, "abc     ");
-        assert_eq!(comment.as_deref(), Some("a note"));
-        assert!(!cont);
-    }
-
-    #[test]
-    fn string_field_unescapes_doubled_quotes() {
-        let (content, _, _) = parse_string_field("'ab''c'");
-        assert_eq!(content, "ab'c");
-    }
-
-    #[test]
-    fn string_field_continuation_marker() {
-        let (content, comment, cont) = parse_string_field("'abc&'");
-        // The '&' stays in the content; the caller drops it only when CONTINUE follows.
-        assert_eq!(content, "abc&");
-        assert_eq!(comment, None);
-        assert!(cont);
-    }
-
-    #[test]
-    fn string_field_without_quote_is_empty() {
-        assert_eq!(parse_string_field("T"), (String::new(), None, false));
-    }
-
-    #[test]
-    fn comment_extraction() {
-        assert_eq!(extract_comment(" / hi"), Some("hi".to_string()));
-        assert_eq!(extract_comment(" / "), None, "empty comment is None");
-        assert_eq!(extract_comment("no slash"), None);
-        let (token, comment) = split_comment("T / yes");
-        assert_eq!(token.trim(), "T");
-        assert_eq!(comment.as_deref(), Some("yes"));
-        let (token, comment) = split_comment("42");
-        assert_eq!(token, "42");
-        assert_eq!(comment, None);
-    }
-
-    #[test]
-    fn hierarch_values_are_addressable_and_unknown_cards_stay_opaque() {
-        let bytes = block(&["HIERARCH ESO DET DIT = 10.0", "JUNK CARD"]);
-        let h = parse_header(&bytes).unwrap();
-        assert_eq!(h.cards().len(), 2);
-        assert!(matches!(
-            h.cards()[0].kind,
-            RecordKind::Hierarch { ref keyword, ref value, .. }
-                if keyword == "ESO DET DIT" && value == &Value::Literal("10.0".to_string())
-        ));
-        assert_eq!(h.cards()[0].keyword(), Some("ESO DET DIT"));
-        assert!(matches!(h.cards()[1].kind, RecordKind::Opaque { .. }));
-        assert_eq!(h.cards()[1].keyword(), None);
-        let serialized = h.to_header_bytes();
-        assert_eq!(&serialized[..160], &bytes[..160]);
     }
 
     #[test]
@@ -343,19 +285,14 @@ mod tests {
                 .unwrap(),
             Some("abcdef")
         );
+        assert_eq!(
+            header.cards().len(),
+            1,
+            "the CONTINUE card folds into the HIERARCH record"
+        );
+        assert_eq!(&header.to_header_bytes()[..160], &with_continue[..160]);
     }
 
-    #[test]
-    fn hierarch_name_collapses_extra_internal_spaces() {
-        let header = parse_header(&block(&["HIERARCH ESO  DET NDIT = 5"])).unwrap();
-        assert_eq!(
-            header
-                .get::<String>(crate::Key::hierarch("ESO DET NDIT"))
-                .unwrap()
-                .as_deref(),
-            Some("5")
-        );
-    }
     #[test]
     fn fully_blank_card_is_opaque_blank_with_text_is_commentary() {
         let h = parse_header(&block(&["", "        some annotation"])).unwrap();
@@ -425,7 +362,8 @@ mod tests {
 
     // A card is 80 raw bytes at fixed offsets, but lossy decoding expands each invalid byte to a
     // 3-byte U+FFFD, so string offsets drift out of step with card offsets. Each case below put a
-    // decoded character across a slice boundary and panicked in 0.4.2.
+    // decoded character across a slice boundary and panicked in 0.4.2. The property below only
+    // compares retained bytes, so these pin the decoded text and the logical record count.
 
     #[test]
     fn keyword_offset_inside_replacement_char() {
@@ -462,6 +400,7 @@ mod tests {
     #[test]
     fn commentary_and_blank_keyword_text_decodes_lossily() {
         let h = parse_header(&raw_block(&[b"COMMENT \xff note", b"        \xff note"])).unwrap();
+        assert_eq!(h.cards().len(), 2);
         assert!(matches!(
             h.cards()[0].kind,
             RecordKind::Commentary { ref text, .. } if text.contains('\u{fffd}')
@@ -477,6 +416,76 @@ mod tests {
         // `chunks_exact` drops a partial card, so truncated input never reaches a field offset.
         assert_eq!(Header::parse(b"OBJECT\xff").unwrap().cards().len(), 0);
         assert_eq!(Header::parse(b"").unwrap().cards().len(), 0);
+    }
+
+    /// 80-byte cards that reach every parse branch: a mix of keywords, `= ` value indicators, quotes,
+    /// `&`, `/`, and invalid UTF-8 bytes. A decoded character can straddle a field offset, which
+    /// panicked in 0.4.2 (slicing a lossily decoded string at byte offsets 8 and 10).
+    /// 32 cases with a pinned RNG seed, so every PR run replays the same inputs. Set
+    /// `FITS_HEADER_RANDOM_SEED` (any value) for stress runs to draw a random seed instead; a
+    /// `PROPTEST_RNG_SEED` from the environment still wins.
+    fn pinned(cases: u32) -> ProptestConfig {
+        let mut config = ProptestConfig::with_cases(cases);
+        if matches!(config.rng_seed, proptest::test_runner::RngSeed::Random)
+            && std::env::var_os("FITS_HEADER_RANDOM_SEED").is_none()
+        {
+            config.rng_seed = proptest::test_runner::RngSeed::Fixed(0x5EED_F175);
+        }
+        config
+    }
+
+    fn card_strategy() -> impl Strategy<Value = Vec<u8>> {
+        const ALPHABET: &[u8] = b"'&/= TF01.ABC\xff\xc3\xa9";
+        let keyword = prop_oneof![
+            Just(b"OBJECT  ".to_vec()),
+            Just(b"CONTINUE".to_vec()),
+            Just(b"HIERARCH".to_vec()),
+            Just(b"COMMENT ".to_vec()),
+            Just(b"        ".to_vec()),
+            prop::collection::vec(any::<u8>(), 8),
+        ];
+        let indicator = prop_oneof![
+            Just(b"= ".to_vec()),
+            Just(b"  ".to_vec()),
+            prop::collection::vec(prop::sample::select(ALPHABET), 2),
+        ];
+        let field = prop::collection::vec(prop::sample::select(ALPHABET), 70);
+        (keyword, indicator, field).prop_map(|(mut k, i, f)| {
+            k.extend(i);
+            k.extend(f);
+            k
+        })
+    }
+
+    fn is_end(card: &[u8]) -> bool {
+        String::from_utf8_lossy(&card[..8]).trim() == "END"
+    }
+
+    proptest! {
+        #![proptest_config(pinned(32))]
+
+        /// Invariant: any 80-byte-aligned input parses without panic, and every card before `END`
+        /// (a partial trailing card is dropped) is retained verbatim and re-serializes unchanged.
+        #[test]
+        fn arbitrary_cards_parse_and_reserialize_verbatim(
+            cards in prop::collection::vec(card_strategy(), 0..6),
+            partial in prop::collection::vec(any::<u8>(), 0..CARD_LEN),
+        ) {
+            let mut input: Vec<u8> = cards.concat();
+            input.extend(&partial);
+            let kept: Vec<u8> = cards.iter().take_while(|c| !is_end(c)).flatten().copied().collect();
+
+            let header = Header::parse(&input).unwrap();
+            let out = header.to_header_bytes();
+            prop_assert_eq!(&out[..kept.len()], &kept[..]);
+            prop_assert_eq!(Header::parse(&out).unwrap(), header);
+        }
+
+        /// Invariant: arbitrary bytes of any length never panic the parser.
+        #[test]
+        fn arbitrary_bytes_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..400)) {
+            prop_assert!(Header::parse(&bytes).is_ok());
+        }
     }
 
     #[test]

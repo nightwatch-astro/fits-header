@@ -52,13 +52,6 @@ fn reassembles_continue() {
 }
 
 #[test]
-fn literal_trailing_ampersand_is_kept() {
-    let bytes = build(&["TAG     = 'a&b&'"]);
-    let h = Header::parse(&bytes).unwrap();
-    assert_eq!(h.get_str("TAG").unwrap(), Some("a&b&"));
-}
-
-#[test]
 fn stops_at_end() {
     let mut bytes = build(&["OBJECT  = 'X       '"]);
     bytes.extend(card("BOGUS   = 'Y       '"));

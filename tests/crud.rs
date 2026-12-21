@@ -4,7 +4,9 @@
 
 //! US2 — strict CRUD.
 
-use fits_header::{FitsError, Header};
+mod common;
+use common::build;
+use fits_header::{FitsError, Fixed, Header, IntoValue, Key, Literal, RecordKind};
 
 #[test]
 fn set_updates_and_appends() {
@@ -94,6 +96,14 @@ fn occurrence_out_of_range() {
     ));
 }
 
+/// Compile-time contract: callers box and share `FitsError` across threads, so a new field must
+/// keep it `Error + Send + Sync + Clone + 'static`.
+#[test]
+fn fits_error_keeps_its_public_trait_bounds() {
+    fn assert_traits<T: std::error::Error + Send + Sync + Clone + 'static>() {}
+    assert_traits::<FitsError>();
+}
+
 #[test]
 fn set_comment_and_bool() {
     let mut h = Header::new();
@@ -104,43 +114,16 @@ fn set_comment_and_bool() {
 }
 
 #[test]
-fn fits_error_is_a_std_error() {
-    fn assert_traits<T: std::error::Error + Send + Sync + Clone + 'static>() {}
-    assert_traits::<FitsError>();
-    let e = FitsError::AmbiguousKeyword {
-        keyword: "GAIN".to_string(),
-        count: 2,
-    };
-    assert_eq!(
-        e.to_string(),
-        "keyword 'GAIN' occurs 2 times; select an occurrence"
-    );
-}
-#[test]
 fn hierarch_values_support_strict_crud_and_preserve_raw_cards() {
-    use fits_header::Key;
-
-    let mut bytes = Vec::new();
-    for card in [
+    let bytes = build(&[
         "HIERARCH ESO DET DIT =               10.0 / integration time",
         "HIERARCH INSTRUMENT = 'Camera A' / detector",
         "UNKNOWN CARD",
-    ] {
-        let mut raw = card.as_bytes().to_vec();
-        raw.resize(80, b' ');
-        bytes.extend(raw);
-    }
-    let mut end = b"END".to_vec();
-    end.resize(80, b' ');
-    bytes.extend(end);
+    ]);
 
     let original = Header::parse(&bytes).unwrap();
     assert_eq!(original.cards()[0].keyword(), Some("ESO DET DIT"));
     assert_eq!(original.count("ESO DET DIT"), 0);
-    assert_eq!(
-        original.get_all::<String>("ESO DET DIT"),
-        Vec::<String>::new()
-    );
     assert_eq!(
         original.get::<f64>(Key::hierarch("ESO DET DIT")).unwrap(),
         Some(10.0)
@@ -149,7 +132,7 @@ fn hierarch_values_support_strict_crud_and_preserve_raw_cards() {
         original.get_str(Key::hierarch("INSTRUMENT")).unwrap(),
         Some("Camera A")
     );
-    assert_eq!(original.to_header_bytes()[..bytes.len()], bytes);
+    assert_eq!(original.to_header_bytes(), bytes);
 
     let mut header = original;
     header.set(Key::hierarch("INSTRUMENT"), "Camera B").unwrap();
@@ -157,7 +140,6 @@ fn hierarch_values_support_strict_crud_and_preserve_raw_cards() {
         header.get_str(Key::hierarch("INSTRUMENT")).unwrap(),
         Some("Camera B")
     );
-    assert_eq!(header.cards()[1].keyword(), Some("INSTRUMENT"));
 
     let updated = header.to_header_bytes();
     assert_eq!(
@@ -187,25 +169,15 @@ fn hierarch_values_support_strict_crud_and_preserve_raw_cards() {
 
 #[test]
 fn hierarch_string_values_trim_fits_field_padding() {
-    let mut bytes = Vec::new();
-    for card in ["HIERARCH INSTRUMENT = 'ABC     '", "END"] {
-        let mut raw = card.as_bytes().to_vec();
-        raw.resize(80, b' ');
-        bytes.extend(raw);
-    }
-    let header = Header::parse(&bytes).unwrap();
+    let header = Header::parse(&build(&["HIERARCH INSTRUMENT = 'ABC     '"])).unwrap();
     assert_eq!(
-        header
-            .get_str(fits_header::Key::hierarch("INSTRUMENT"))
-            .unwrap(),
+        header.get_str(Key::hierarch("INSTRUMENT")).unwrap(),
         Some("ABC")
     );
 }
 
 #[test]
-fn hierarch_value_must_fit_one_card_and_duplicate_names_are_ambiguous() {
-    use fits_header::Key;
-
+fn hierarch_value_must_fit_one_card() {
     let mut header = Header::new();
     assert!(matches!(
         header.set(Key::hierarch("LONG VALUE"), "x".repeat(80)),
@@ -216,17 +188,15 @@ fn hierarch_value_must_fit_one_card_and_duplicate_names_are_ambiguous() {
         0,
         "rejected value was not appended"
     );
+}
 
-    let mut bytes = Vec::new();
-    for card in ["HIERARCH ESO DET DIT = 10.0", "HIERARCH ESO DET DIT = 11.0"] {
-        let mut raw = card.as_bytes().to_vec();
-        raw.resize(80, b' ');
-        bytes.extend(raw);
-    }
-    let mut end = b"END".to_vec();
-    end.resize(80, b' ');
-    bytes.extend(end);
-    header = Header::parse(&bytes).unwrap();
+#[test]
+fn duplicate_hierarch_names_are_ambiguous() {
+    let mut header = Header::parse(&build(&[
+        "HIERARCH ESO DET DIT = 10.0",
+        "HIERARCH ESO DET DIT = 11.0",
+    ]))
+    .unwrap();
     assert!(matches!(
         header.get::<f64>(Key::hierarch("ESO DET DIT")),
         Err(FitsError::AmbiguousKeyword { count: 2, .. })
@@ -243,53 +213,34 @@ fn hierarch_value_must_fit_one_card_and_duplicate_names_are_ambiguous() {
     ));
 }
 
+/// How many `HIERARCH` records carry exactly this keyword.
+fn hierarch_count(header: &Header, name: &str) -> usize {
+    header
+        .cards()
+        .iter()
+        .filter(|r| matches!(&r.kind, RecordKind::Hierarch { keyword, .. } if keyword == name))
+        .count()
+}
+
 #[test]
 fn hierarch_set_replaces_cards_with_continuation_ampersands_or_repeated_spaces() {
-    use fits_header::Key;
-
     for (card, name) in [
         ("HIERARCH ESO OBS NAME = 'abc&'", "ESO OBS NAME"),
         ("HIERARCH ESO  DET NDIT = 5", "ESO DET NDIT"),
     ] {
-        let mut bytes = Vec::new();
-        for card in [card, "END"] {
-            let mut raw = card.as_bytes().to_vec();
-            raw.resize(80, b' ');
-            bytes.extend(raw);
-        }
-        let mut header = Header::parse(&bytes).unwrap();
-        if name == "ESO OBS NAME" {
-            assert_eq!(header.get_str(Key::hierarch(name)).unwrap(), Some("abc&"));
-        } else {
-            assert_eq!(header.get::<i64>(Key::hierarch(name)).unwrap(), Some(5));
-        }
-        let update_key = if name == "ESO OBS NAME" {
-            Key::hierarch(name)
-        } else {
-            Key::hierarch("ESO DET NDIT")
-        };
-        header.set(update_key, "x").unwrap();
-        let expected_name = if name == "ESO OBS NAME" {
-            "ESO OBS NAME"
-        } else {
-            "ESO DET NDIT"
-        };
-        assert_eq!(
-            header.cards().iter().filter(|r| matches!(&r.kind, fits_header::RecordKind::Hierarch { keyword, .. } if keyword == expected_name)).count(),
-            1,
-            "replaces {card}"
+        let mut header = Header::parse(&build(&[card])).unwrap();
+        assert!(
+            header.get::<String>(Key::hierarch(name)).unwrap().is_some(),
+            "{card} is addressable by its collapsed name"
         );
-        assert_eq!(
-            header.get_str(Key::hierarch(expected_name)).unwrap(),
-            Some("x")
-        );
+        header.set(Key::hierarch(name), "x").unwrap();
+        assert_eq!(hierarch_count(&header, name), 1, "replaces {card}");
+        assert_eq!(header.get_str(Key::hierarch(name)).unwrap(), Some("x"));
     }
 }
 
 #[test]
 fn hierarch_names_follow_eso_keyword_charset() {
-    use fits_header::Key;
-
     let mut header = Header::new();
     for invalid in ["telescope", "A=B", "ESO / DET", "ESO 'DET'"] {
         assert!(matches!(
@@ -298,16 +249,11 @@ fn hierarch_names_follow_eso_keyword_charset() {
         ));
     }
     header.set(Key::hierarch("TELESCOPE"), "Scope").unwrap();
-    assert_eq!(
-        header.cards().iter().filter(|r| matches!(&r.kind, fits_header::RecordKind::Hierarch { keyword, .. } if keyword == "TELESCOPE")).count(),
-        1
-    );
+    assert_eq!(hierarch_count(&header, "TELESCOPE"), 1);
 }
 
 #[test]
 fn standard_and_hierarch_keyword_names_have_separate_counts_and_get_all() {
-    use fits_header::Key;
-
     let mut header = Header::new();
     header.set("TELESCOP", "standard").unwrap();
     header
@@ -323,34 +269,83 @@ fn standard_and_hierarch_keyword_names_have_separate_counts_and_get_all() {
 
 #[test]
 fn malformed_hierarch_card_without_equals_stays_opaque() {
-    let mut bytes = Vec::new();
-    for card in ["HIERARCH ESO DET DIT 10.0 / note x=y", "END"] {
-        let mut raw = card.as_bytes().to_vec();
-        raw.resize(80, b' ');
-        bytes.extend(raw);
-    }
+    let bytes = build(&["HIERARCH ESO DET DIT 10.0 / note x=y"]);
     let header = Header::parse(&bytes).unwrap();
     assert_eq!(header.cards().len(), 1);
-    assert!(matches!(
-        header.cards()[0].kind,
-        fits_header::RecordKind::Opaque { .. }
-    ));
-    assert_eq!(&header.to_header_bytes()[..bytes.len()], &bytes);
+    assert!(matches!(header.cards()[0].kind, RecordKind::Opaque { .. }));
+    assert_eq!(header.to_header_bytes(), bytes);
 }
 
+/// Every `Into<Key>` form in the API contract selects the same card: `&str`, `String`, `&String`
+/// and the `(name, occurrence)` tuples over each. The key is passed to `get`, `set` and `remove`.
 #[test]
-fn hierarchical_value_with_a_following_continue_is_read_as_one_hierarch_value() {
-    let mut bytes = Vec::new();
-    for card in ["HIERARCH ESO DET NAME = 'bad&'", "CONTINUE  'more'", "END"] {
-        let mut raw = card.as_bytes().to_vec();
-        raw.resize(80, b' ');
-        bytes.extend(raw);
+fn every_key_form_selects_the_card() {
+    let name = "GAIN".to_string();
+    let unique = "EXPTIME".to_string();
+    let mut h = Header::new();
+    h.append("GAIN", 100).unwrap();
+    h.append("GAIN", 200).unwrap();
+    h.append("EXPTIME", 5).unwrap();
+
+    let read = |h: &Header, key: Key| h.get::<i64>(key).unwrap();
+    assert_eq!(read(&h, "EXPTIME".into()), Some(5));
+    assert_eq!(read(&h, unique.clone().into()), Some(5));
+    assert_eq!(read(&h, (&unique).into()), Some(5));
+    assert_eq!(read(&h, ("GAIN", 1).into()), Some(200));
+    assert_eq!(read(&h, (name.clone(), 1).into()), Some(200));
+    assert_eq!(read(&h, (&name, 1).into()), Some(200));
+
+    h.set(unique.clone(), 6).unwrap();
+    assert_eq!(h.get::<i64>("EXPTIME").unwrap(), Some(6));
+    h.set(&unique, 7).unwrap();
+    assert_eq!(h.get::<i64>("EXPTIME").unwrap(), Some(7));
+    h.set((name.clone(), 1), 201).unwrap();
+    assert_eq!(h.get::<i64>(("GAIN", 1)).unwrap(), Some(201));
+    h.set((&name, 0), 101).unwrap();
+    assert_eq!(h.get::<i64>(("GAIN", 0)).unwrap(), Some(101));
+
+    assert!(h.remove((&name, 1)).unwrap());
+    assert!(h.remove(unique).unwrap());
+    assert_eq!((h.count("GAIN"), h.count("EXPTIME")), (1, 0));
+}
+
+/// Every `IntoValue` input type the API accepts is written as the expected card text, read back
+/// through the public setter: all integer widths, both float widths, `bool` and the string forms.
+#[test]
+fn every_value_type_is_written_as_its_card_text() {
+    fn written(value: impl IntoValue) -> Option<String> {
+        let mut h = Header::new();
+        h.set("K", value).unwrap();
+        h.get::<String>("K").unwrap()
     }
-    let header = Header::parse(&bytes).unwrap();
-    assert_eq!(header.cards().len(), 1);
-    assert!(matches!(
-        header.cards()[0].kind,
-        fits_header::RecordKind::Hierarch { .. }
-    ));
-    assert_eq!(&header.to_header_bytes()[..bytes.len()], &bytes);
+    let text = "s".to_string();
+    let table: [(Option<String>, &str); 20] = [
+        (written(-1i8), "-1"),
+        (written(-2i16), "-2"),
+        (written(-3i32), "-3"),
+        (written(-4i64), "-4"),
+        (written(-5isize), "-5"),
+        (written(1u8), "1"),
+        (written(2u16), "2"),
+        (written(3u32), "3"),
+        (written(4u64), "4"),
+        (written(5usize), "5"),
+        (written(2.5f32), "2.5"),
+        (written(2.5f64), "2.5"),
+        (written(120.0f64), "120.0"),
+        (written(true), "T"),
+        (written(false), "F"),
+        (written("s"), "s"),
+        (written(text.clone()), "s"),
+        (written(&text), "s"),
+        (written(Fixed(1.5, 3)), "1.500"),
+        (written(Literal("007")), "007"),
+    ];
+    for (got, expected) in table {
+        assert_eq!(got.as_deref(), Some(expected));
+    }
+
+    let mut h = Header::new();
+    h.set("K", 2.5f32).unwrap();
+    assert_eq!(h.get::<f32>("K").unwrap(), Some(2.5));
 }

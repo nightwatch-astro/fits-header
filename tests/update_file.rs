@@ -6,40 +6,14 @@
 //! unit or anything after it.
 
 mod common;
-use common::{build, card};
+use common::{build, card, TempFile};
 use fits_header::Header;
 use std::fs;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-/// A path in the system temp dir unique to this test run and call.
-fn unique_path(name: &str) -> std::path::PathBuf {
-    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    std::env::temp_dir().join(format!(
-        "fits-header-update-file-{name}-{}-{nanos}-{n}.fits",
-        std::process::id()
-    ))
-}
-
-struct TempFile(std::path::PathBuf);
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
 
 fn write_fixture(name: &str, header: &[u8], data: &[u8]) -> TempFile {
-    let path = unique_path(name);
     let mut bytes = header.to_vec();
     bytes.extend_from_slice(data);
-    fs::write(&path, &bytes).unwrap();
-    TempFile(path)
+    TempFile::with_bytes(name, &bytes)
 }
 
 #[test]

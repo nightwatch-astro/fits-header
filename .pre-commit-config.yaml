@@ -13,10 +13,13 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
+      # The Bolero corpus holds byte-exact FITS cards (80-byte, space-padded, no final newline);
+      # rewriting it changes the fuzz input.
       - id: trailing-whitespace
+        exclude: '^tests/__fuzz__/[^/]+/corpus/'
       - id: end-of-file-fixer
         # The CLA bot writes signatures/cla.json without a final newline.
-        exclude: '^signatures/cla\.json$'
+        exclude: '^(signatures/cla\.json|tests/__fuzz__/[^/]+/corpus/.*)$'
       - id: check-yaml
       - id: check-toml
       - id: check-merge-conflict

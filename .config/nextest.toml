@@ -1,0 +1,26 @@
+# nextest profiles.
+#
+# default: local runs. `slow-timeout` is a ceiling that kills a hung test, not an
+#          assertion about speed (budget: unit tests 10 ms or less).
+# ci:      PR runs. Same limits, plus JUnit output at target/nextest/ci/junit.xml.
+# stress:  nightly only, never on PRs. Run as
+#            cargo nextest run --profile stress --stress-count 50
+#          or --stress-duration 2m. No retries, no fail-fast, one thread per CPU.
+#          PR runs pin the proptest seed and add no random bolero iterations. For random inputs
+#          set FITS_HEADER_RANDOM_SEED=1 (proptest draws a random seed) and
+#          BOLERO_RANDOM_ITERATIONS=1000 (bolero adds OS-seeded iterations).
+
+[profile.default]
+slow-timeout = { period = "10s", terminate-after = 3 }
+
+[profile.ci]
+slow-timeout = { period = "10s", terminate-after = 3 }
+
+[profile.ci.junit]
+path = "junit.xml"
+
+[profile.stress]
+slow-timeout = { period = "10s", terminate-after = 3 }
+retries = 0
+fail-fast = false
+test-threads = "num-cpus"
