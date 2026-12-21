@@ -1,8 +1,8 @@
 # Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
 #
-# Runs the heavy tier every night, unless main has no commit since the last green nightly, and the
-# audits (supply chain, security, secrets) every night.
-# The heavy jobs run on hosted runners.
+# Runs the heavy tier and the Bolero fuzz job every night, unless main has no commit since the last
+# green nightly, and the audits (supply chain, security, secrets) every night.
+# The heavy and fuzz jobs run on hosted runners.
 name: nightly
 
 on:
@@ -36,6 +36,18 @@ jobs:
     uses: ./.github/workflows/heavy.yml
     permissions:
       contents: read
+
+  # tests/fuzz_parse.rs: the Bolero harnesses never run on a PR. This job fuzzes them; the heavy
+  # job above also replays the corpus with random inputs. Routing is best-effort (hosted runner).
+  fuzz:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.heavy == 'true' }}
+    uses: sjors-agentic/ci-workflows/.github/workflows/fuzz.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
+    permissions:
+      contents: read
+    with:
+      engine: rust
+      seconds-per-target: 120
 
   # The audits run every night, whatever `since` says: a new advisory appears without a commit.
   supply-chain:
