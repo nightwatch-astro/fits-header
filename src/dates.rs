@@ -29,8 +29,8 @@ pub fn parse_datetime(s: &str) -> Option<PrimitiveDateTime> {
 /// # Examples
 ///
 /// ```
-/// let dt = fits_header::parse_datetime("2026-07-11T22:15:03.5").unwrap();
-/// assert_eq!(fits_header::format_datetime(&dt), "2026-07-11T22:15:03.5");
+/// let dt = fits_header::parse_datetime("2026-07-11T22:15:03.25Z").unwrap();
+/// assert_eq!(fits_header::format_datetime(&dt), "2026-07-11T22:15:03.25"); // `Z` dropped
 /// ```
 pub fn format_datetime(dt: &PrimitiveDateTime) -> String {
     let (d, t) = (dt.date(), dt.time());
