@@ -137,10 +137,11 @@ jobs:
         run: cargo check --locked --all-features
 
   # Certifies fuzz_parse on the exact head of a release PR without running it in the pull_request
-  # event. fuzz-head.yml runs it on the head commit when release-please pushes the branch. This job
-  # waits for that run, so heavy / heavy-gate (which rc-gate reads) stays pending until it passes
-  # and fails when it fails or never appears. Any other event has nothing to wait for: the merge
-  # queue, a push, a dispatch and nightly run fuzz_parse themselves.
+  # event. fuzz-head.yml runs it on Linux, Windows and macOS on the head commit when release-please
+  # pushes the branch. This job waits for that run and for a successful job on each of the three
+  # platforms, so heavy / heavy-gate (which rc-gate reads) stays pending until all pass and fails
+  # when any leg fails, is missing or never appears. Any other event has nothing to wait for: the
+  # merge queue, a push, a dispatch and nightly run fuzz_parse themselves.
   exact-head-fuzz:
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -163,19 +164,32 @@ jobs:
             echo "Not a release PR: nothing to wait for."
             exit 0
           fi
+          legs=("fuzz (ubuntu-latest)" "fuzz (windows-latest)" "fuzz (macos-latest)")
           started=$SECONDS
           while :; do
             row=$(gh api "repos/$REPO/actions/workflows/fuzz-head.yml/runs?head_sha=$HEAD_SHA&per_page=30" \
-              --jq '.workflow_runs | sort_by(.created_at) | (last // empty) | "\(.status) \(.conclusion // "-") \(.html_url)"')
+              --jq '.workflow_runs | sort_by(.created_at) | (last // empty) | "\(.id) \(.status) \(.conclusion // "-") \(.html_url)"')
             if [ -n "$row" ]; then
-              read -r status conclusion url <<<"$row"
+              read -r run_id status conclusion url <<<"$row"
               if [ "$status" = completed ]; then
-                if [ "$conclusion" = success ]; then
-                  echo "fuzz_parse passed on $HEAD_SHA: $url"
-                  exit 0
+                if [ "$conclusion" != success ]; then
+                  echo "::error::fuzz-head ended $conclusion on $HEAD_SHA: $url"
+                  exit 1
                 fi
-                echo "::error::fuzz-head ended $conclusion on $HEAD_SHA: $url"
-                exit 1
+                passed=$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" \
+                  --jq '.jobs[] | select(.conclusion == "success") | .name')
+                missing=0
+                for leg in "${legs[@]}"; do
+                  if ! grep -qxF "$leg" <<<"$passed"; then
+                    echo "::error::No successful '$leg' job in $url"
+                    missing=1
+                  fi
+                done
+                if [ "$missing" -ne 0 ]; then
+                  exit 1
+                fi
+                echo "fuzz_parse passed on Linux, Windows and macOS on $HEAD_SHA: $url"
+                exit 0
               fi
               echo "fuzz-head is $status on $HEAD_SHA: $url"
             elif [ $((SECONDS - started)) -ge 600 ]; then

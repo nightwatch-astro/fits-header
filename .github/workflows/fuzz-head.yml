@@ -1,9 +1,10 @@
 # Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
 #
 # Replays the Bolero harnesses (tests/fuzz_parse.rs) on the exact head commit of a release PR, on
-# Linux, outside the pull_request event: pull requests leave fuzz_parse out.
+# Linux, Windows and macOS, outside the pull_request event: pull requests leave fuzz_parse out.
 # release-please pushes the release branch, and that push starts this run. heavy / heavy-gate in
-# heavy.yml waits for the run on the PR head, so release certification still covers the exact head.
+# heavy.yml waits for all three legs on the PR head, so release certification still covers the
+# exact head on every platform.
 # To rerun it by hand, dispatch this workflow on the release branch, then re-run the heavy jobs.
 name: fuzz-head
 
@@ -21,10 +22,16 @@ concurrency:
 
 jobs:
   fuzz:
-    runs-on: ubuntu-latest
+    name: fuzz (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # heavy.yml (exact-head-fuzz) requires a successful job for each of these names.
+        os: [ubuntu-latest, windows-latest, macos-latest]
     defaults:
       run:
         shell: bash
