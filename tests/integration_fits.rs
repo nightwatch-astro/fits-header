@@ -37,7 +37,9 @@ fn realistic_header_block() -> Vec<u8> {
 fn realistic_file_reads_and_edits_without_touching_the_data_unit() {
     let header = realistic_header_block();
     assert_eq!(header.len(), 2 * BLOCK_LEN, "fixture spans two blocks");
-    let data: Vec<u8> = (0..NAXIS1 * NAXIS2).map(|i| (i % 256) as u8).collect();
+    // The data unit is the 225 pixel bytes zero-padded to a whole 2880-byte block.
+    let mut data: Vec<u8> = (0..NAXIS1 * NAXIS2).map(|i| (i % 256) as u8).collect();
+    data.resize(BLOCK_LEN, 0);
     let mut file = header.clone();
     file.extend_from_slice(&data);
     let f = TempFile::with_bytes("integration", &file);
@@ -66,7 +68,11 @@ fn realistic_file_reads_and_edits_without_touching_the_data_unit() {
     let after = fs::read(&f.0).unwrap();
     let new_header_len = after.len() - data.len();
     assert_eq!(new_header_len, 3 * BLOCK_LEN, "grew by one whole block");
-    assert_eq!(&after[new_header_len..], &data[..], "data unit preserved");
+    assert_eq!(
+        &after[new_header_len..],
+        &data[..],
+        "padded data block preserved"
+    );
     let reread = Header::parse(&after[..new_header_len]).unwrap();
     assert_eq!(reread.get_str("OBJECT").unwrap(), Some("NGC 7000"));
     assert_eq!(reread.get_all::<String>("HISTORY").len(), 80);

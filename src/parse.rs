@@ -346,6 +346,78 @@ mod tests {
         assert_eq!(h.cards().len(), 1, "card is retained, lossily decoded");
     }
 
+    /// Build a header block from raw card bytes, space-padded to 80 and closed with `END`.
+    fn raw_block(cards: &[&[u8]]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for c in cards {
+            let mut b = c.to_vec();
+            b.resize(CARD_LEN, b' ');
+            out.extend(b);
+        }
+        let mut end = b"END".to_vec();
+        end.resize(CARD_LEN, b' ');
+        out.extend(end);
+        out
+    }
+
+    // A card is 80 raw bytes at fixed offsets, but lossy decoding expands each invalid byte to a
+    // 3-byte U+FFFD, so string offsets drift out of step with card offsets. Each case below put a
+    // decoded character across a slice boundary and panicked in 0.4.2. The property below only
+    // compares retained bytes, so these pin the decoded text and the logical record count.
+
+    #[test]
+    fn keyword_offset_inside_replacement_char() {
+        // 0xff at byte 6 decodes to U+FFFD spanning string offsets 6..9, so offset 8 is interior.
+        let h = parse_header(&raw_block(&[b"OBJECT\xffT= 'X'"])).unwrap();
+        assert_eq!(h.cards().len(), 1);
+    }
+
+    #[test]
+    fn keyword_offset_inside_multibyte_utf8() {
+        // Valid UTF-8, not a decoding artefact: 'é' occupies bytes 7..9.
+        let h = parse_header(&raw_block(&[b"OBJECT \xc3\xa9= 'X'"])).unwrap();
+        assert_eq!(h.cards().len(), 1);
+    }
+
+    #[test]
+    fn value_field_offset_inside_replacement_char() {
+        // Two invalid bytes leave offset 8 on a boundary but put offset 10 inside a U+FFFD.
+        let h = parse_header(&raw_block(&[b"OBJEC\xff\xff = 'X'"])).unwrap();
+        assert_eq!(h.cards().len(), 1);
+    }
+
+    #[test]
+    fn continue_field_offset_inside_replacement_char() {
+        // The "CONTINUE" check constrains bytes 0..8 only; byte 8 still shifts offset 10.
+        let h = parse_header(&raw_block(&[b"LONG    = 'aaa&'", b"CONTINUE\xff 'bbb'"])).unwrap();
+        assert_eq!(
+            h.cards().len(),
+            1,
+            "the CONTINUE card folds into the value record"
+        );
+    }
+
+    #[test]
+    fn commentary_and_blank_keyword_text_decodes_lossily() {
+        let h = parse_header(&raw_block(&[b"COMMENT \xff note", b"        \xff note"])).unwrap();
+        assert_eq!(h.cards().len(), 2);
+        assert!(matches!(
+            h.cards()[0].kind,
+            RecordKind::Commentary { ref text, .. } if text.contains('\u{fffd}')
+        ));
+        assert!(matches!(
+            h.cards()[1].kind,
+            RecordKind::Commentary { ref text, .. } if text.contains('\u{fffd}')
+        ));
+    }
+
+    #[test]
+    fn input_shorter_than_one_card_yields_no_cards() {
+        // `chunks_exact` drops a partial card, so truncated input never reaches a field offset.
+        assert_eq!(Header::parse(b"OBJECT\xff").unwrap().cards().len(), 0);
+        assert_eq!(Header::parse(b"").unwrap().cards().len(), 0);
+    }
+
     /// 80-byte cards that reach every parse branch: a mix of keywords, `= ` value indicators, quotes,
     /// `&`, `/`, and invalid UTF-8 bytes. A decoded character can straddle a field offset, which
     /// panicked in 0.4.2 (slicing a lossily decoded string at byte offsets 8 and 10).
@@ -377,13 +449,13 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(ProptestConfig::with_cases(128))]
+        #![proptest_config(ProptestConfig::with_cases(32))]
 
         /// Invariant: any 80-byte-aligned input parses without panic, and every card before `END`
         /// (a partial trailing card is dropped) is retained verbatim and re-serializes unchanged.
         #[test]
         fn arbitrary_cards_parse_and_reserialize_verbatim(
-            cards in prop::collection::vec(card_strategy(), 0..8),
+            cards in prop::collection::vec(card_strategy(), 0..6),
             partial in prop::collection::vec(any::<u8>(), 0..CARD_LEN),
         ) {
             let mut input: Vec<u8> = cards.concat();

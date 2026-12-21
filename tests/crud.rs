@@ -96,6 +96,14 @@ fn occurrence_out_of_range() {
     ));
 }
 
+/// Compile-time contract: callers box and share `FitsError` across threads, so a new field must
+/// keep it `Error + Send + Sync + Clone + 'static`.
+#[test]
+fn fits_error_keeps_its_public_trait_bounds() {
+    fn assert_traits<T: std::error::Error + Send + Sync + Clone + 'static>() {}
+    assert_traits::<FitsError>();
+}
+
 #[test]
 fn set_comment_and_bool() {
     let mut h = Header::new();
