@@ -43,7 +43,7 @@ jobs:
           toolchain: stable
           components: clippy
 
-      - uses: sjors-agentic/ci-workflows/actions/setup-ci@51c40a2dbe3460dab1a023b5551ab0dbb2f9285b # v1.9.1
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           install: none
 
