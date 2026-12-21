@@ -10,16 +10,25 @@
 
 use fits_header::Header;
 
-/// Invariant: any bytes parse without panic, and the parsed header re-serializes to a 2880-multiple
-/// block that parses back to an equal header. The corpus holds whole-card headers (strings with
+/// Invariant: any bytes parse without panic; the serialized header starts with every complete
+/// 80-byte input card before the first `END` (a partial trailing card is dropped), so a parser that
+/// discards records fails; and it is a 2880-multiple block that parses back to an equal header. The
+/// corpus holds whole-card headers (strings with
 /// doubled quotes, `CONTINUE` runs, `HIERARCH`, `COMMENT`, `END`) and unaligned input.
 #[test]
 fn fuzz_parse() {
     bolero::check!()
         .with_iterations(0)
         .for_each(|bytes: &[u8]| {
+            let kept: Vec<u8> = bytes
+                .chunks_exact(80)
+                .take_while(|card| String::from_utf8_lossy(&card[..8]).trim() != "END")
+                .flatten()
+                .copied()
+                .collect();
             let header = Header::parse(bytes).unwrap();
             let out = header.to_header_bytes();
+            assert!(out.starts_with(&kept));
             assert_eq!(out.len() % 2880, 0);
             assert_eq!(Header::parse(&out).unwrap(), header);
         });
@@ -28,7 +37,8 @@ fn fuzz_parse() {
 /// Invariant: a printable-ASCII string value set under a plain keyword reads back unchanged after
 /// a serialize/parse round trip. Input byte 0 gives the key length (0 to 7); those bytes pick
 /// characters of `[A-Z0-9]` after a leading `K`, which is always valid and never collides with a
-/// reserved name (none starts with `K`). The remaining bytes are the value; `set` runs every time.
+/// reserved name (none starts with `K`). The remaining bytes are the value: printable ASCII
+/// (`0x20..=0x7E`) is kept as is, any other byte maps into that range; `set` runs every time.
 #[test]
 fn fuzz_set_then_reparse() {
     const KEY_CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -48,7 +58,10 @@ fn fuzz_set_then_reparse() {
             );
             let value: String = value_bytes
                 .iter()
-                .map(|b| (b' ' + b % 95) as char)
+                .map(|&b| match b {
+                    b' '..=b'~' => b as char,
+                    _ => (b' ' + b % 95) as char,
+                })
                 .collect::<String>()
                 .trim_end()
                 .to_string();
