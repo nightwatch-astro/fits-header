@@ -1,0 +1,36 @@
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
+---
+name: codspeed
+
+# Uploads the divan benchmarks in benches/ to CodSpeed, on the CPU simulation and Memory
+# instruments. Report-only: keep it out of every ruleset and every ci-gate need. It never runs
+# on merge_group, which the CodSpeed runner rejects. A push to main records the baseline that
+# pull requests compare with; the run is always the full suite, so the baseline stays complete.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('codspeed-pr-{0}', github.event.pull_request.number) || format('codspeed-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  benches:
+    uses: sjors-agentic/ci-workflows/.github/workflows/codspeed.yml@457e991bf9830f60a947b665b385bbd8af46a424 # v2.1.0 + #133 merge; re-pin to v3.0.0 on release
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      # No mise.toml here: the hosted runner's rustup installs the toolchain that rust-toolchain.toml names.
+      setup: '{"install": "none"}'
+      # The block installs cargo-codspeed 6.2.0, the version of codspeed-divan-compat in Cargo.lock.
+      cargo-codspeed: 6.2.0
+      mode: simulation,memory
+      build: rustup toolchain install --profile minimal && cargo codspeed build -m simulation -m memory --locked
+      command: cargo codspeed run
+      arch: '["x64"]'
