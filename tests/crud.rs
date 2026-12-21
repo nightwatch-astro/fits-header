@@ -6,7 +6,7 @@
 
 mod common;
 use common::build;
-use fits_header::{FitsError, Header, Key, RecordKind};
+use fits_header::{FitsError, Fixed, Header, IntoValue, Key, Literal, RecordKind};
 
 #[test]
 fn set_updates_and_appends() {
@@ -274,4 +274,78 @@ fn malformed_hierarch_card_without_equals_stays_opaque() {
     assert_eq!(header.cards().len(), 1);
     assert!(matches!(header.cards()[0].kind, RecordKind::Opaque { .. }));
     assert_eq!(header.to_header_bytes(), bytes);
+}
+
+/// Every `Into<Key>` form in the API contract selects the same card: `&str`, `String`, `&String`
+/// and the `(name, occurrence)` tuples over each. The key is passed to `get`, `set` and `remove`.
+#[test]
+fn every_key_form_selects_the_card() {
+    let name = "GAIN".to_string();
+    let unique = "EXPTIME".to_string();
+    let mut h = Header::new();
+    h.append("GAIN", 100).unwrap();
+    h.append("GAIN", 200).unwrap();
+    h.append("EXPTIME", 5).unwrap();
+
+    let read = |h: &Header, key: Key| h.get::<i64>(key).unwrap();
+    assert_eq!(read(&h, "EXPTIME".into()), Some(5));
+    assert_eq!(read(&h, unique.clone().into()), Some(5));
+    assert_eq!(read(&h, (&unique).into()), Some(5));
+    assert_eq!(read(&h, ("GAIN", 1).into()), Some(200));
+    assert_eq!(read(&h, (name.clone(), 1).into()), Some(200));
+    assert_eq!(read(&h, (&name, 1).into()), Some(200));
+
+    h.set(unique.clone(), 6).unwrap();
+    assert_eq!(h.get::<i64>("EXPTIME").unwrap(), Some(6));
+    h.set(&unique, 7).unwrap();
+    assert_eq!(h.get::<i64>("EXPTIME").unwrap(), Some(7));
+    h.set((name.clone(), 1), 201).unwrap();
+    assert_eq!(h.get::<i64>(("GAIN", 1)).unwrap(), Some(201));
+    h.set((&name, 0), 101).unwrap();
+    assert_eq!(h.get::<i64>(("GAIN", 0)).unwrap(), Some(101));
+
+    assert!(h.remove((&name, 1)).unwrap());
+    assert!(h.remove(unique).unwrap());
+    assert_eq!((h.count("GAIN"), h.count("EXPTIME")), (1, 0));
+}
+
+/// Every `IntoValue` input type the API accepts is written as the expected card text, read back
+/// through the public setter: all integer widths, both float widths, `bool` and the string forms.
+#[test]
+fn every_value_type_is_written_as_its_card_text() {
+    fn written(value: impl IntoValue) -> Option<String> {
+        let mut h = Header::new();
+        h.set("K", value).unwrap();
+        h.get::<String>("K").unwrap()
+    }
+    let text = "s".to_string();
+    let table: [(Option<String>, &str); 20] = [
+        (written(-1i8), "-1"),
+        (written(-2i16), "-2"),
+        (written(-3i32), "-3"),
+        (written(-4i64), "-4"),
+        (written(-5isize), "-5"),
+        (written(1u8), "1"),
+        (written(2u16), "2"),
+        (written(3u32), "3"),
+        (written(4u64), "4"),
+        (written(5usize), "5"),
+        (written(2.5f32), "2.5"),
+        (written(2.5f64), "2.5"),
+        (written(120.0f64), "120.0"),
+        (written(true), "T"),
+        (written(false), "F"),
+        (written("s"), "s"),
+        (written(text.clone()), "s"),
+        (written(&text), "s"),
+        (written(Fixed(1.5, 3)), "1.500"),
+        (written(Literal("007")), "007"),
+    ];
+    for (got, expected) in table {
+        assert_eq!(got.as_deref(), Some(expected));
+    }
+
+    let mut h = Header::new();
+    h.set("K", 2.5f32).unwrap();
+    assert_eq!(h.get::<f32>("K").unwrap(), Some(2.5));
 }

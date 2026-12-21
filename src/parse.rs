@@ -421,6 +421,19 @@ mod tests {
     /// 80-byte cards that reach every parse branch: a mix of keywords, `= ` value indicators, quotes,
     /// `&`, `/`, and invalid UTF-8 bytes. A decoded character can straddle a field offset, which
     /// panicked in 0.4.2 (slicing a lossily decoded string at byte offsets 8 and 10).
+    /// 32 cases with a pinned RNG seed, so every PR run replays the same inputs. Set
+    /// `FITS_HEADER_RANDOM_SEED` (any value) for stress runs to draw a random seed instead; a
+    /// `PROPTEST_RNG_SEED` from the environment still wins.
+    fn pinned(cases: u32) -> ProptestConfig {
+        let mut config = ProptestConfig::with_cases(cases);
+        if matches!(config.rng_seed, proptest::test_runner::RngSeed::Random)
+            && std::env::var_os("FITS_HEADER_RANDOM_SEED").is_none()
+        {
+            config.rng_seed = proptest::test_runner::RngSeed::Fixed(0x5EED_F175);
+        }
+        config
+    }
+
     fn card_strategy() -> impl Strategy<Value = Vec<u8>> {
         const ALPHABET: &[u8] = b"'&/= TF01.ABC\xff\xc3\xa9";
         let keyword = prop_oneof![
@@ -449,7 +462,7 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(ProptestConfig::with_cases(32))]
+        #![proptest_config(pinned(32))]
 
         /// Invariant: any 80-byte-aligned input parses without panic, and every card before `END`
         /// (a partial trailing card is dropped) is retained verbatim and re-serializes unchanged.

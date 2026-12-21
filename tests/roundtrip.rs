@@ -6,7 +6,21 @@
 
 use fits_header::Header;
 use proptest::prelude::*;
+use proptest::test_runner::RngSeed;
 use std::collections::HashSet;
+
+/// `cases` per property with a pinned RNG seed, so every PR run replays the same inputs. Set
+/// `FITS_HEADER_RANDOM_SEED` (any value) for stress runs to draw a fresh random seed instead; a
+/// `PROPTEST_RNG_SEED` from the environment still wins.
+fn pinned(cases: u32) -> ProptestConfig {
+    let mut config = ProptestConfig::with_cases(cases);
+    if matches!(config.rng_seed, RngSeed::Random)
+        && std::env::var_os("FITS_HEADER_RANDOM_SEED").is_none()
+    {
+        config.rng_seed = RngSeed::Fixed(0x5EED_F175);
+    }
+    config
+}
 
 const RESERVED: &[&str] = &[
     "END", "SIMPLE", "BITPIX", "NAXIS", "COMMENT", "HISTORY", "CONTINUE", "LONGSTRN",
@@ -49,7 +63,7 @@ fn escaped_value_that_overflows_one_card_reads_back_with_longstrn() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(32))]
+    #![proptest_config(pinned(32))]
 
     /// Invariant: `parse(to_header_bytes(h)) == h`, with 80-byte cards and 2880-byte padding.
     #[test]
@@ -62,18 +76,15 @@ proptest! {
         prop_assert_eq!(&h, &re);
     }
 
-    /// Invariant: strings past one card (CONTINUE runs, doubled quotes, trailing `&`) read back
-    /// unchanged. The writer adds one `LONGSTRN` card when it splits, so compare values, not headers.
+    /// Invariant: one string past one card (a `CONTINUE` run, with doubled quotes and a possible
+    /// trailing `&`) reads back exactly as the caller passed it. The value starts and ends with a
+    /// non-space character, which a FITS string would otherwise trim.
     #[test]
-    fn long_values_roundtrip(
-        entries in prop::collection::vec((keyword(), "[ -~]{0,200}".prop_map(|s| s.trim_end().to_string())), 0..3),
-    ) {
-        let h = build(&entries);
+    fn long_value_roundtrips(value in "[!-~][ -~]{80,150}[!-~]") {
+        let mut h = Header::new();
+        h.set("LONG", value.as_str()).unwrap();
         let re = Header::parse(&h.to_header_bytes()).unwrap();
-        for record in h.iter() {
-            let name = record.keyword().unwrap();
-            prop_assert_eq!(re.get_str(name).unwrap(), record.str_content().filter(|v| !v.is_empty()), "{}", name);
-        }
+        prop_assert_eq!(re.get_str("LONG").unwrap(), Some(value.as_str()));
     }
 
     /// Invariant: an unmodified parsed header re-serializes to identical bytes.

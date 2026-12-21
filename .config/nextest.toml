@@ -6,6 +6,9 @@
 # stress:  nightly only, never on PRs. Run as
 #            cargo nextest run --profile stress --stress-count 50
 #          or --stress-duration 2m. No retries, no fail-fast, one thread per CPU.
+#          PR runs pin the proptest seed and add no random bolero iterations. For random inputs
+#          set FITS_HEADER_RANDOM_SEED=1 (proptest draws a random seed) and
+#          BOLERO_RANDOM_ITERATIONS=1000 (bolero adds OS-seeded iterations).
 
 [profile.default]
 slow-timeout = { period = "10s", terminate-after = 3 }
