@@ -60,14 +60,15 @@ jobs:
       - uses: sjors-agentic/ci-workflows/actions/setup-ci@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           install: none
+          cargo-tools: cargo-nextest
 
       - name: Clippy
         if: ${{ github.event_name == 'pull_request' }}
         run: cargo clippy --all-targets --all-features
 
-      # tests/fuzz_parse.rs is Bolero fuzzing: a pull request skips it (its test names start with
-      # fuzz_), release PRs and ci:heavy PRs included. Dispatch and the nightly schedule run every
-      # test, and the nightly schedule also draws random inputs.
+      # tests/fuzz_parse.rs is Bolero fuzzing: a pull request leaves out its binary, release PRs
+      # and ci:heavy PRs included, the same filter the Linux test job uses. Dispatch and the
+      # nightly schedule run every test, and the nightly schedule also draws random inputs.
       - name: Test
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -76,10 +77,14 @@ jobs:
             export BOLERO_RANDOM_ITERATIONS=1000 FITS_HEADER_RANDOM_SEED=1
           fi
           if [ "$EVENT_NAME" = pull_request ]; then
-            cargo test --all-features -- --skip fuzz_
+            cargo nextest run --profile ci --all-features -E 'not binary(fuzz_parse)'
           else
-            cargo test --all-features
+            cargo nextest run --profile ci --all-features
           fi
+
+      # nextest does not run doctests.
+      - name: Doctests
+        run: cargo test --doc --all-features
 
       - name: Docs
         run: cargo doc --no-deps --all-features
