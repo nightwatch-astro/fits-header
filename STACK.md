@@ -4,7 +4,7 @@
 
 - **Rust**, edition **2021**, `rust-version = 1.74`.
 - Stable toolchain with `rustfmt` + `clippy` (`rust-toolchain.toml`).
-- Task runner: **just** (`justfile`).
+- Task runner: **Task** (`Taskfile.yml`).
 
 ## Dependencies
 
@@ -22,7 +22,7 @@ Apache-2.0 (`LICENSE`, `Cargo.toml` `license = "Apache-2.0"`).
 
 ## Quality gates
 
-- `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `cargo doc` — via `just verify`
+- `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `cargo doc` — via `task verify`
   and in GitHub Actions CI (Linux, Windows, macOS).
 - `pre-commit`: hygiene hooks + `cargo fmt`/`cargo clippy` + `gitleaks` secret scan on push.
 

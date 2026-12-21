@@ -68,7 +68,7 @@
 - [ ] T050 `tests/roundtrip.rs` — proptest: byte-exact untouched + semantic `parse(to_header_bytes(h))==h`, 80-byte cards, 2880 padding.
 - [ ] T051 [P] `serde` feature: `cfg`-gated derives on public types; `tests` behind `--features serde`.
 - [ ] T052 [P] Doc-comments on all public items (missing_docs is warn); crate-level examples.
-- [ ] T053 `just verify` green (default + `--features serde`); fix clippy/fmt.
+- [ ] T053 `task verify` green (default + `--features serde`); fix clippy/fmt.
 
 ## Dependencies
 

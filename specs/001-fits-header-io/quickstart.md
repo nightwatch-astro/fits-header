@@ -6,12 +6,12 @@ How to build the crate and prove the feature works. Signatures are in
 ## Prerequisites
 
 - Stable Rust toolchain (pinned by `rust-toolchain.toml`).
-- Optional: [`just`](https://github.com/casey/just).
+- Optional: [`task`](https://taskfile.dev).
 
 ## Build & gate
 
 ```sh
-just verify                    # cargo fmt --check + clippy -D warnings + cargo test
+task verify                    # cargo fmt --check + clippy -D warnings + cargo test
 cargo test --features serde    # exercise the optional feature
 cargo doc --no-deps
 ```
@@ -61,6 +61,6 @@ Each maps to a user story in [spec.md](./spec.md); they are realized as tests un
 
 ## Definition of done
 
-- `just verify` is green with default features and with `--features serde`.
+- `task verify` is green with default features and with `--features serde`.
 - Each user story's tests pass, including the ambiguity guards, atomic-batch rejection, `CONTINUE`
   round-trip, and byte-exact write-back.

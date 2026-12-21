@@ -72,14 +72,14 @@ See the specification under `specs/` for the detailed requirements.
 
 ## Build & Run
 
-Library crate — no binary. Use the `justfile`:
+Library crate — no binary. Use the `Taskfile.yml`:
 
-- `just build` — `cargo build`
-- `just test` — `cargo test`
-- `just lint` — `cargo clippy --all-targets --all-features -- -D warnings`
-- `just fmt` / `just fmt-check` — format / check formatting
-- `just verify` — fmt-check + lint + test (the local gate)
-- `just doc` — build API docs
+- `task build` — `cargo build`
+- `task test` — `cargo test`
+- `task lint` — `cargo clippy --all-targets --all-features -- -D warnings`
+- `task fmt` / `task fmt-check` — format / check formatting
+- `task verify` — fmt-check + lint + test (the local gate)
+- `task doc` — build API docs
 
 ## Repo
 
