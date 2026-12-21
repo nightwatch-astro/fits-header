@@ -172,9 +172,9 @@ assert_eq!(header.get_all::<String>("HISTORY"), ["flat fielded (master flat v2)"
 ## Development
 
 ```sh
-just verify                  # fmt-check + clippy (-D warnings) + tests
+task verify                  # fmt-check + clippy (-D warnings) + tests
 cargo test --all-features    # includes the serde suite
-just doc
+task doc
 ```
 
 ## License

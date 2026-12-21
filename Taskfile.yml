@@ -1,0 +1,56 @@
+# fits-header task runner. Run `task` to list tasks.
+version: '3.55'
+
+tasks:
+  default:
+    desc: Show available recipes
+    cmds:
+      - cmd: task --list
+        silent: true
+
+  build:
+    desc: Build the crate
+    cmds:
+      - cargo build
+
+  test:
+    desc: Run the test suite
+    cmds:
+      - cargo test
+
+  lint:
+    desc: Lint with clippy (warnings treated as errors)
+    cmds:
+      - cargo clippy --all-targets --all-features -- -D warnings
+
+  fmt:
+    desc: Format all sources
+    cmds:
+      - cargo fmt
+
+  fmt-check:
+    desc: Check formatting without writing changes
+    cmds:
+      - cargo fmt --check
+
+  check:
+    desc: Type/borrow-check without producing a binary
+    cmds:
+      - cargo check --all-targets
+
+  doc:
+    desc: Build the API docs
+    cmds:
+      - cargo doc --no-deps
+
+  verify:
+    desc: 'Full local gate: format check, lint, test'
+    cmds:
+      - task: fmt-check
+      - task: lint
+      - task: test
+
+  clean:
+    desc: Remove build artifacts
+    cmds:
+      - cargo clean
