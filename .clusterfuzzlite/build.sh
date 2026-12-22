@@ -14,6 +14,10 @@ fi
 # One test binary plus one relay script per bolero test; the scripts set BOLERO_TEST_NAME.
 cargo bolero build-clusterfuzz --profile fuzz "${sanitizer_args[@]}"
 tar -xf target/fuzz/clusterfuzz.tar -C "$OUT" --strip-components=1
+# CFL treats every file holding the libFuzzer entry point as a target, so the test binary moves out of $OUT's top level.
+mkdir "$OUT/bolero-bin"
+mv "$OUT"/*.cargo "$OUT/bolero-bin/"
+sed -i 's|(dirname "\$0")/|(dirname "$0")/bolero-bin/|' "$OUT"/*_fuzzer
 
 # CFL finds a fuzz target by the string LLVMFuzzerTestOneInput inside the file; a relay script has none.
 for f in "$OUT"/*_fuzzer; do

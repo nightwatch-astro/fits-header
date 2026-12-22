@@ -29,6 +29,9 @@ jobs:
         with:
           language: rust
           sanitizer: address
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          # The relay scripts are shell, so CFL's ELF/ASan bad-build check cannot pass.
+          bad-build-check: false
       - name: Run fuzzers (batch)
         id: run
         uses: google/clusterfuzzlite/actions/run_fuzzers@52ecc61cb587ee99c26825a112a21abf19c7448c # main 2026-02-12
