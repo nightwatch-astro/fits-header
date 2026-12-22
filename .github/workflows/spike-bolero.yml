@@ -1,0 +1,17 @@
+# SPIKE (branch spike/clusterfuzzlite only, never merged): the current nightly fuzz call, run from a push.
+name: spike-bolero
+on:
+  push:
+    branches: [spike/clusterfuzzlite]
+
+permissions: {}
+
+jobs:
+  fuzz:
+    if: contains(github.event.head_commit.message, '[bolero]')
+    permissions:
+      contents: read
+    uses: sjors-agentic/ci-workflows/.github/workflows/fuzz.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
+    with:
+      engine: rust
+      seconds-per-target: 600
