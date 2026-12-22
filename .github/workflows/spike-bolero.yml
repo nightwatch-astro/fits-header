@@ -33,11 +33,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Install nightly and cargo-bolero
+        env:
+          RUSTUP_TOOLCHAIN: nightly-2026-12-15
         run: |
           rustup toolchain install nightly-2026-12-15 --profile minimal --no-self-update
-          rustup default nightly-2026-12-15
           cargo install --locked --no-default-features --features libfuzzer --version 0.13.5 cargo-bolero
       - name: Fuzz
+        env:
+          RUSTUP_TOOLCHAIN: nightly-2026-12-15
         run: |
           mkdir -p "$RUNNER_TEMP/corpus" "$RUNNER_TEMP/crashes"
           cargo bolero test --engine libfuzzer --sanitizer address -T 600s --corpus-dir "$RUNNER_TEMP/corpus" --crashes-dir "$RUNNER_TEMP/crashes" "${{ matrix.target }}"
