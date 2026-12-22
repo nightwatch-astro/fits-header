@@ -36,6 +36,7 @@ jobs:
         id: run
         uses: google/clusterfuzzlite/actions/run_fuzzers@52ecc61cb587ee99c26825a112a21abf19c7448c # main 2026-02-12
         with:
+          language: rust
           github-token: ${{ secrets.GITHUB_TOKEN }}
           fuzz-seconds: 1200
           mode: batch
@@ -62,6 +63,7 @@ jobs:
       - name: Prune corpus
         uses: google/clusterfuzzlite/actions/run_fuzzers@52ecc61cb587ee99c26825a112a21abf19c7448c # main 2026-02-12
         with:
+          language: rust
           github-token: ${{ secrets.GITHUB_TOKEN }}
           fuzz-seconds: 300
           mode: prune
@@ -86,6 +88,7 @@ jobs:
       - name: Coverage report
         uses: google/clusterfuzzlite/actions/run_fuzzers@52ecc61cb587ee99c26825a112a21abf19c7448c # main 2026-02-12
         with:
+          language: rust
           github-token: ${{ secrets.GITHUB_TOKEN }}
           fuzz-seconds: 300
           mode: coverage

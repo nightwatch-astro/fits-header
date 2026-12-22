@@ -15,3 +15,34 @@ jobs:
     with:
       engine: rust
       seconds-per-target: 600
+
+  # The same command line as fuzz.yml (cargo bolero test --engine libfuzzer), but the corpus is kept as an artifact so a
+  # replay can measure its coverage. fuzz.yml saves the corpus only on a default-branch schedule run.
+  corpus:
+    if: contains(github.event.head_commit.message, '[bolero-corpus]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [fuzz_parse, fuzz_set_then_reparse]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install nightly and cargo-bolero
+        run: |
+          rustup toolchain install nightly-2026-12-15 --profile minimal --no-self-update
+          rustup default nightly-2026-12-15
+          cargo install --locked --no-default-features --features libfuzzer --version 0.13.5 cargo-bolero
+      - name: Fuzz
+        run: |
+          mkdir -p "$RUNNER_TEMP/corpus" "$RUNNER_TEMP/crashes"
+          cargo bolero test --engine libfuzzer --sanitizer address -T 600s --corpus-dir "$RUNNER_TEMP/corpus" --crashes-dir "$RUNNER_TEMP/crashes" "${{ matrix.target }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bolero-corpus-${{ matrix.target }}
+          path: ${{ runner.temp }}/corpus
+          retention-days: 3
