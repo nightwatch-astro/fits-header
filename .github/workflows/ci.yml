@@ -53,7 +53,7 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).rust }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     defaults:
@@ -82,6 +82,31 @@ jobs:
         with:
           install: none
           cargo-tools: cargo-nextest
+
+      # The publish dry run rehearses the crates.io publish of the release workflow on a pull
+      # request (it was publish-dry-run.yml). It publishes nothing and holds no id-token. On a
+      # release PR the version is new, so cargo packages and verifies the crate. On another PR
+      # crates.io already has the version, so the plan skips it with a notice and the guard,
+      # channel and plan steps still run. The job stays on ubuntu-latest: publish-crates refuses any
+      # other runner. It runs before any step writes into the work tree, because cargo publish
+      # refuses a dirty one. RUSTFLAGS is emptied for it: the verify build is the default-feature
+      # package build, as the old workflow ran it, not this job's warnings-denied build.
+      - name: The tag a release of this version gets
+        id: tag
+        if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -euo pipefail
+          version=$(jq -er '."."' .release-please-manifest.json)
+          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
+      - name: Publish dry run (release workflow)
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: sjors-agentic/ci-workflows/actions/publish-crates@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
+        env:
+          RUSTFLAGS: ""
+        with:
+          tag: ${{ steps.tag.outputs.tag }}
+          environment: none
+          dry-run: "true"
 
       # The Bolero binary (tests/fuzz_parse.rs) is fuzzing, so no pull request runs it, release PRs
       # and ci:heavy PRs included. The merge queue draws random inputs on top of the corpus replay
