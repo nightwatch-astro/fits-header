@@ -28,7 +28,7 @@ lanes:
       - "!apm.lock.yaml"
       - "!.lsp.json"
       - "!release-please-config.json"
-  # The heavy tier: the Windows and macOS legs. No paths: a heavy lane takes none.
+  # The heavy tier: the Windows leg. No paths: a heavy lane takes none.
   heavy:
     tier: heavy
   supply-chain: {}
