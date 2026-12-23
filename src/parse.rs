@@ -26,10 +26,10 @@ pub(crate) fn parse_header(bytes: &[u8]) -> Result<Header> {
     let mut records = Vec::new();
     let mut i = 0;
     while i < cards.len() {
-        if card_keyword(&cards[i]) == "END" {
+        let Some(record) = parse_record(&cards, &mut i) else {
             break;
-        }
-        records.push(parse_record(&cards, &mut i));
+        };
+        records.push(record);
         i += 1;
     }
 
@@ -46,12 +46,23 @@ fn is_continue(card: &[u8; CARD_LEN]) -> bool {
     card_keyword(card) == "CONTINUE"
 }
 
-/// Parse the record starting at `cards[*i]`. On return `*i` is the index of the last card the
-/// record consumed (more than one for a `CONTINUE` run).
-fn parse_record(cards: &[[u8; CARD_LEN]], i: &mut usize) -> crate::record::Record {
+/// Parse the record starting at `cards[*i]`, or `None` at the `END` card. On return `*i` is the
+/// index of the last card the record consumed (more than one for a `CONTINUE` run).
+fn parse_record(cards: &[[u8; CARD_LEN]], i: &mut usize) -> Option<crate::record::Record> {
     let card = cards[*i];
     let keyword = card_keyword(&card);
+    if keyword == "END" {
+        return None;
+    }
+    Some(parse_card_record(cards, i, card, keyword))
+}
 
+fn parse_card_record(
+    cards: &[[u8; CARD_LEN]],
+    i: &mut usize,
+    card: [u8; CARD_LEN],
+    keyword: String,
+) -> crate::record::Record {
     if card.get(8) == Some(&b'=') && card.get(9) == Some(&b' ') {
         return parse_value_record(cards, i, keyword);
     }
