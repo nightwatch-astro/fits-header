@@ -120,6 +120,10 @@ jobs:
             echo "::error::Cargo.toml has no rust-version"
             exit 1
           fi
+          # A two-part floor such as 1.100 means 1.100.0, but rustup resolves it to the newest patch.
+          if [[ $version =~ ^[0-9]+\.[0-9]+$ ]]; then
+            version="$version.0"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Resolve a lockfile that fits the minimum Rust
@@ -138,8 +142,13 @@ jobs:
       - name: Check on the minimum Rust
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.msrv.outputs.version }}
+          MSRV: ${{ steps.msrv.outputs.version }}
         run: |
           rustc --version
+          if [[ "$(rustc --version)" != "rustc $MSRV "* ]]; then
+            echo "::error::the MSRV job must run rustc $MSRV"
+            exit 1
+          fi
           cargo check --locked --all-features
 
   # Certifies fuzz_parse on the exact head of a release PR without running it in the pull_request
