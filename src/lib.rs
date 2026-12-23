@@ -9,10 +9,12 @@
 
 mod dates;
 mod error;
+mod fit;
 mod header;
 mod key;
 mod parse;
 mod record;
+mod stream;
 mod value;
 mod write;
 
@@ -28,9 +30,11 @@ pub const BLOCK_LEN: usize = 2880;
 
 pub use crate::dates::{format_datetime, parse_datetime};
 pub use crate::error::{FitsError, Result};
+pub use crate::fit::card_room;
 pub use crate::header::Header;
 pub use crate::key::Key;
 #[allow(deprecated)]
 pub use crate::parse::parse;
 pub use crate::record::{Record, RecordKind, Value};
+pub use crate::stream::{header_len, DEFAULT_MAX_HEADER_BLOCKS};
 pub use crate::value::{parse_f64, parse_i64, Fixed, FromCard, IntoValue, Literal, Sci};
