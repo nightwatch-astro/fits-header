@@ -31,9 +31,7 @@ lanes:
   # The heavy tier: the Linux full suite, the Windows file-update tests, msrv and the exact-head fuzz. No paths: a heavy lane takes none.
   heavy:
     tier: heavy
-  supply-chain: {}
-  security: {}
-  secrets-scan: {}
+  static-checks: {}
   pr-title:
     events: [pull_request]
 # Setting force replaces the default (push, schedule, workflow_dispatch: all), so repeat it. The

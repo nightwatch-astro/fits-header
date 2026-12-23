@@ -1,0 +1,14 @@
+{
+  "limit": 15,
+  "functions": {
+    "src/header.rs::set_inner": 16,
+    "src/header.rs::set_many": 21,
+    "src/write.rs::string_cards": 17
+  },
+  "grown": [
+    {
+      "reason": "first baseline",
+      "count": 3
+    }
+  ]
+}

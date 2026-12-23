@@ -14,7 +14,7 @@ permissions: {}
 
 jobs:
   since:
-    uses: sjors-agentic/ci-workflows/.github/workflows/nightly-since.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
+    uses: sjors-agentic/ci-workflows/.github/workflows/nightly-since.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions:
       contents: read
       actions: read
@@ -22,7 +22,7 @@ jobs:
   plan:
     needs: since
     if: ${{ !cancelled() }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
+    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions:
       contents: read
     with:
@@ -43,7 +43,7 @@ jobs:
   fuzz:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.heavy == 'true' }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/fuzz.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
+    uses: sjors-agentic/ci-workflows/.github/workflows/fuzz.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions:
       contents: read
     with:
@@ -51,26 +51,16 @@ jobs:
       seconds-per-target: 120
 
   # The audits run every night, whatever `since` says: a new advisory appears without a commit.
-  supply-chain:
-    uses: sjors-agentic/ci-workflows/.github/workflows/supply-chain.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
-    permissions:
-      contents: read
-
-  security:
-    uses: sjors-agentic/ci-workflows/.github/workflows/security.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
+  static-checks:
+    uses: sjors-agentic/ci-workflows/.github/workflows/static-checks.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions:
       contents: read
       actions: read
 
-  secrets-scan:
-    uses: sjors-agentic/ci-workflows/.github/workflows/secrets-scan.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
-    permissions:
-      contents: read
-
   sarif-supply-chain:
-    needs: supply-chain
-    if: ${{ !cancelled() && needs.supply-chain.outputs.sarif == 'true' }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/sarif-upload.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
+    needs: static-checks
+    if: ${{ !cancelled() && needs.static-checks.outputs.supply-chain-sarif == 'true' }}
+    uses: sjors-agentic/ci-workflows/.github/workflows/sarif-upload.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions:
       contents: read
       security-events: write
@@ -80,9 +70,9 @@ jobs:
       category-prefix: supply-chain
 
   sarif-security:
-    needs: security
-    if: ${{ !cancelled() && needs.security.outputs.sarif == 'true' }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/sarif-upload.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
+    needs: static-checks
+    if: ${{ !cancelled() && needs.static-checks.outputs.security-sarif == 'true' }}
+    uses: sjors-agentic/ci-workflows/.github/workflows/sarif-upload.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions:
       contents: read
       security-events: write
@@ -92,9 +82,9 @@ jobs:
       category-prefix: security
 
   sarif-secrets-scan:
-    needs: secrets-scan
-    if: ${{ !cancelled() && needs.secrets-scan.outputs.sarif == 'true' }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/sarif-upload.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
+    needs: static-checks
+    if: ${{ !cancelled() && needs.static-checks.outputs.secrets-scan-sarif == 'true' }}
+    uses: sjors-agentic/ci-workflows/.github/workflows/sarif-upload.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions:
       contents: read
       security-events: write

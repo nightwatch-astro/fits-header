@@ -53,3 +53,24 @@ repos:
     hooks:
       - id: gitleaks
         stages: [pre-push]
+
+  # Hygiene (docs/presets/hooks.md#hygiene in sjors-agentic/ci-workflows): complexity of the staged
+  # functions before a commit, new unused dependencies and dead code before a push. Both run tasks
+  # of the shared taskfiles/hygiene.yml, included in Taskfile.yml.
+  - repo: local
+    hooks:
+      - id: hygiene-staged
+        name: complexity of the staged functions (new or worse than HEAD)
+        entry: bash -c '[ -n "${CI:-}" ] && exit 0; exec task hygiene:staged'
+        language: system
+        pass_filenames: false
+        files: >-
+          \.(py|rs|go|[cm]?[jt]sx?|java|kt|scala|c|h|cc|cpp|hpp|cs|rb|php|swift|lua)$
+        stages: [pre-commit]
+      - id: hygiene-deps
+        name: dead code and unused dependencies new against the default branch
+        entry: task hygiene:diff "HYGIENE_CHECKS=shear vulture"
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
