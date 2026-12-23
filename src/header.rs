@@ -32,7 +32,7 @@ use std::path::Path;
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Header {
-    records: Vec<Record>,
+    pub(crate) records: Vec<Record>,
 }
 
 impl Header {
@@ -284,7 +284,7 @@ impl Header {
     }
 
     /// Resolve a key to a record index. Standard and HIERARCH keywords use separate namespaces.
-    fn resolve(&self, key: &Key) -> Result<Option<usize>> {
+    pub(crate) fn resolve(&self, key: &Key) -> Result<Option<usize>> {
         let name = key.name();
         let is_hierarch = key.is_hierarch();
         let matches = |record: &Record| {
@@ -414,7 +414,7 @@ impl Header {
         }
     }
 
-    fn set_inner(&mut self, key: Key, value: Value, raw: bool) -> Result<()> {
+    pub(crate) fn set_inner(&mut self, key: Key, value: Value, raw: bool) -> Result<()> {
         let name = key.name();
         let is_hierarch = key.is_hierarch();
         if is_hierarch {

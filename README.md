@@ -146,6 +146,15 @@ assert_eq!(header.get_all::<String>("HISTORY"), ["flat fielded (master flat v2)"
   untouched. The write is atomic (temp file + rename). Errors with
   [`FitsError::MissingEnd`](https://docs.rs/fits-header/latest/fits_header/enum.FitsError.html#variant.MissingEnd)
   if the file has no `END` card.
+- [`Header::read_from(reader, max_blocks)`](https://docs.rs/fits-header/latest/fits_header/struct.Header.html#method.read_from)
+  — read the primary header from any `Read`, block by block, up to a cap you choose; returns
+  the header and its length in bytes. [`header_len(bytes)`](https://docs.rs/fits-header/latest/fits_header/fn.header_len.html)
+  applies the same `END` rule to a slice.
+- [`Header::copy_with_edit(reader, writer, edit)`](https://docs.rs/fits-header/latest/fits_header/struct.Header.html#method.copy_with_edit)
+  — write an edited copy of a FITS stream without holding it in memory.
+- [`Header::set_trimming_comment`](https://docs.rs/fits-header/latest/fits_header/struct.Header.html#method.set_trimming_comment)
+  and [`card_room`](https://docs.rs/fits-header/latest/fits_header/fn.card_room.html) — fit a
+  value on one card, cutting the card's comment when needed.
 - [`Header::write_to_file(path, data)`](https://docs.rs/fits-header/latest/fits_header/struct.Header.html#method.write_to_file)
   — the rarer path: create a **new** file from a header and pixel bytes you already have.
   Errors instead of overwriting `path` if it already exists; pass `&[]` for a header-only

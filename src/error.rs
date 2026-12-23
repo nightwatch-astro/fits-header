@@ -79,6 +79,23 @@ pub enum FitsError {
     #[error("header ends before its 2880-byte block is complete (truncated file)")]
     TruncatedHeader,
 
+    /// [`Header::read_from`](crate::Header::read_from) read `max_blocks` 2880-byte blocks
+    /// without finding an `END` card.
+    #[error("no END card within the first {max_blocks} header blocks")]
+    HeaderTooLong {
+        /// The block cap the caller passed.
+        max_blocks: usize,
+    },
+
+    /// A value does not fit one 80-byte card, even with no comment
+    /// ([`Header::set_trimming_comment`](crate::Header::set_trimming_comment)); it is never
+    /// continued onto `CONTINUE` cards.
+    #[error("value of '{keyword}' does not fit one 80-byte card")]
+    ValueTooLong {
+        /// The keyword addressed.
+        keyword: String,
+    },
+
     /// A file read or write failed ([`Header::read_from_file`](crate::Header::read_from_file),
     /// [`Header::update_file`](crate::Header::update_file)).
     #[error("I/O error: {0}")]
