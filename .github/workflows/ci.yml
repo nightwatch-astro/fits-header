@@ -46,8 +46,8 @@ jobs:
       clippy-features: all
 
   # Stays local: this job also checks rustdoc, which test.yml does not. fmt and clippy belong to
-  # the lint job above. It runs on Linux only; the Windows leg is the heavy tier
-  # (heavy.yml).
+  # the lint job above. It runs on Linux only; the Windows file-update tests are in the heavy
+  # tier (heavy.yml).
   rust:
     name: test
     needs: plan
@@ -165,7 +165,8 @@ jobs:
     uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions: {}
 
-  # The heavy tier (docs/test-tiers.md): Windows. It runs on dispatch, the ci:heavy label, a
+  # The heavy tier (docs/test-tiers.md): the Linux full suite, the Windows file-update tests, msrv
+  # and the exact-head fuzz. It runs on dispatch, the ci:heavy label, a
   # release PR, the merge queue and a push (ci-lanes.yml force), and nightly in nightly.yml. Any
   # other pull_request run skips it, and ci-gate accepts the skip. rc-gate reads this job's gate
   # ("heavy / heavy-gate") on a release PR. On a release PR that gate also waits for the

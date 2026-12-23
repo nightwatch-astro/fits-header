@@ -9,6 +9,7 @@ mod common;
 use common::{build, card, TempFile};
 use fits_header::Header;
 use std::fs;
+use std::path::Path;
 
 fn write_fixture(name: &str, header: &[u8], data: &[u8]) -> TempFile {
     let mut bytes = header.to_vec();
@@ -239,4 +240,150 @@ fn update_follows_symlink_and_preserves_mode() {
     );
     let h = Header::parse(&after[..after.len() - data.len()]).unwrap();
     assert_eq!(h.get_str("OBJECT").unwrap(), Some("NGC 7000"));
+}
+
+/// The sorted names in `dir`.
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn edit_object(h: &mut Header) -> fits_header::Result<()> {
+    h.set("OBJECT", "NGC 7000")?;
+    Ok(())
+}
+
+/// Restores a directory's mode on drop so the temp directory can be deleted after a failed
+/// assertion.
+#[cfg(unix)]
+struct RestoreMode(std::path::PathBuf);
+
+#[cfg(unix)]
+impl Drop for RestoreMode {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+    }
+}
+
+/// When the temp file cannot be created, the update errors, the original bytes stay as they
+/// were and the directory holds no temp file. A read-only directory makes the temp file
+/// impossible to create; the target file itself stays writable, so an implementation that fell
+/// back to writing in place would change the original and fail this test.
+#[cfg(unix)]
+#[test]
+fn temp_creation_failure_leaves_original_bytes_and_no_temp_file() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("target.fits");
+    let mut original = build(&["OBJECT  = 'M31     '"]);
+    original.extend_from_slice(&[0x33u8; 64]);
+    fs::write(&path, &original).unwrap();
+
+    let _restore = RestoreMode(dir.path().to_path_buf());
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o555)).unwrap();
+    let probe = dir.path().join("probe");
+    if fs::File::create(&probe).is_ok() {
+        // Root ignores directory permissions, so the failure cannot be provoked here.
+        eprintln!("skipped: a read-only directory still accepts new files (running as root?)");
+        fs::remove_file(&probe).unwrap();
+        return;
+    }
+
+    let result = Header::update_file(&path, edit_object);
+
+    assert!(matches!(result, Err(fits_header::FitsError::Io(_))));
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(
+        names(dir.path()),
+        ["target.fits"],
+        "no temp file left behind"
+    );
+}
+
+/// A failure at the replace step, after the temp file is written: `path` becomes a non-empty
+/// directory while the edit runs, so the final rename over it fails on every OS. The update
+/// errors and leaves no temp file, and the directory holds exactly what it held before.
+#[test]
+fn failed_rename_leaves_no_temp_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("target.fits");
+    let aside = dir.path().join("aside.fits");
+    let mut original = build(&["OBJECT  = 'M31     '"]);
+    original.extend_from_slice(&[0x33u8; 64]);
+    fs::write(&path, &original).unwrap();
+
+    let result = Header::update_file(&path, |h| {
+        edit_object(h)?;
+        fs::rename(&path, &aside).unwrap();
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("keep"), b"keep").unwrap();
+        Ok(())
+    });
+
+    assert!(matches!(result, Err(fits_header::FitsError::Io(_))));
+    assert_eq!(fs::read(&aside).unwrap(), original);
+    assert_eq!(names(dir.path()), ["aside.fits", "target.fits"]);
+    assert_eq!(names(&path), ["keep"]);
+}
+
+/// Windows: a handle that denies delete sharing blocks the rename at the replace step. The
+/// update errors, the target keeps its bytes and the temp file is gone.
+#[cfg(windows)]
+#[test]
+fn blocked_rename_leaves_original_bytes_and_no_temp_file() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("target.fits");
+    let mut original = build(&["OBJECT  = 'M31     '"]);
+    original.extend_from_slice(&[0x33u8; 64]);
+    fs::write(&path, &original).unwrap();
+
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(&path)
+        .unwrap();
+    let result = Header::update_file(&path, edit_object);
+    drop(held);
+
+    assert!(matches!(result, Err(fits_header::FitsError::Io(_))));
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(
+        names(dir.path()),
+        ["target.fits"],
+        "no temp file left behind"
+    );
+}
+
+/// The setuid and setgid bits of the target survive an update, as the base's write-then-chmod
+/// order kept them.
+#[cfg(unix)]
+#[test]
+fn update_keeps_setuid_and_setgid_bits() {
+    use std::os::unix::fs::PermissionsExt;
+
+    for mode in [0o2750, 0o4750] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("target.fits");
+        fs::write(&path, build(&["OBJECT  = 'M31     '"])).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+        let set = fs::metadata(&path).unwrap().permissions().mode() & 0o7777;
+        if set != mode {
+            eprintln!("skipped {mode:o}: the process cannot set it (it became {set:o})");
+            continue;
+        }
+
+        Header::update_file(&path, edit_object).unwrap();
+
+        let after = fs::metadata(&path).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(after, mode, "special bits survive the update");
+    }
 }

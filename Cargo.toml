@@ -25,6 +25,7 @@ time = { version = "0.3", features = ["parsing", "formatting"] }
 thiserror = "2"
 serde = { version = "1", features = ["derive"], optional = true }
 skymath = "0.7.0"
+tempfile = "3"
 
 [dev-dependencies]
 # Fuzz harnesses (tests/fuzz_*.rs): plain `cargo test` replays a bounded run; `cargo bolero test` fuzzes.

@@ -1,8 +1,11 @@
 # Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
 #
-# The heavy tier (T3): the Windows leg (the crate has no macOS-specific code). It runs on
-# dispatch, the ci:heavy label, the nightly schedule and the release PR, so a platform regression
-# still blocks a release. ci-lanes.yml also forces it in the merge queue and on a push.
+# The heavy tier (T3): the full test suite on Linux, a Windows run of the file-update tests, the
+# minimum-Rust check and the exact-head fuzz certification. Only the file-update path differs per
+# OS (it replaces files through a tempfile rename; the parser has no OS-specific code), so Windows
+# runs only the tests that write files. It runs on dispatch, the ci:heavy label, the nightly
+# schedule and the release PR. ci-lanes.yml also forces it in the merge queue and on a push, and
+# heavy-gate needs the Windows job, so the queue fails when it fails.
 #
 # A pull_request run leaves out the Bolero binary (fuzz_parse). Nightly and dispatch runs include
 # it. A release PR still certifies it on the exact head: exact-head-fuzz waits for the fuzz-head.yml
@@ -25,17 +28,14 @@ on:
 permissions: {}
 
 jobs:
-  cross-os:
-    name: cross-os (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+  # The unfiltered Rust suite on Linux: every test, the Bolero binary and the doctests, whenever the
+  # heavy tier runs outside a pull_request (nightly, dispatch, the merge queue and a push). A
+  # pull_request run leaves the Bolero binary out.
+  full-suite:
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        # Verify the crate stays MSVC-safe and std-only across platforms.
-        os: [windows-latest]
     defaults:
       run:
         shell: bash
@@ -90,6 +90,44 @@ jobs:
       - name: Docs
         run: cargo doc --no-deps --all-features
 
+  # The tests that write files, on Windows. Header::update_file replaces the file through
+  # a tempfile rename, and Windows differs underneath: canonicalize returns \\?\ paths, a rename
+  # over an existing file has its own rules, and an open handle blocks the rename. The parser and
+  # the rest of the suite have no OS-specific code and run on Linux (full-suite).
+  windows-update:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: "-D warnings"
+      # No incremental artifacts (sccache cannot cache them).
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # On a PR, test the head commit: rc-gate compares the head's tree, not the merge commit's.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+        with:
+          install: none
+          cargo-tools: cargo-nextest
+
+      # update_file.rs and integration_fits.rs call Header::update_file; write_to_file.rs creates files.
+      - name: File-update tests
+        run: cargo nextest run --profile ci --all-features --test update_file --test integration_fits --test write_to_file
+
   # The declared minimum Rust: a locked, all-features check of the library on the head commit.
   # The toolchain is read from rust-version in Cargo.toml, so the two cannot drift apart. The
   # dev-dependencies need a newer Rust than the library, so this check leaves out the tests.
@@ -107,7 +145,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # On a PR, the head commit, as in cross-os.
+          # On a PR, the head commit, as in full-suite.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
@@ -143,11 +181,12 @@ jobs:
           cargo check --locked --all-features
 
   # Certifies fuzz_parse on the exact head of a release PR without running it in the pull_request
-  # event. fuzz-head.yml runs it on Linux and Windows on the head commit when release-please
-  # pushes the branch. This job waits for that run and for a successful job on each of the two
-  # platforms, so heavy / heavy-gate (which rc-gate reads) stays pending until all pass and fails
-  # when any leg fails, is missing or never appears. Any other event has nothing to wait for: the
-  # merge queue, a push, a dispatch and nightly run fuzz_parse themselves.
+  # event. fuzz-head.yml runs it on Linux on the head commit when release-please pushes the
+  # branch (parser fuzzing does not depend on the OS). This job waits for that run and for its
+  # successful Linux job, so heavy / heavy-gate (which rc-gate reads) stays pending until it
+  # passes and fails when the leg fails, is missing or never appears. Any other event has nothing
+  # to wait for: the merge queue, a push, a dispatch and nightly run fuzz_parse themselves
+  # (full-suite).
   exact-head-fuzz:
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -170,7 +209,7 @@ jobs:
             echo "Not a release PR: nothing to wait for."
             exit 0
           fi
-          legs=("fuzz (ubuntu-latest)" "fuzz (windows-latest)")
+          legs=("fuzz (ubuntu-latest)")
           started=$SECONDS
           while :; do
             row=$(gh api "repos/$REPO/actions/workflows/fuzz-head.yml/runs?head_sha=$HEAD_SHA&per_page=30" \
@@ -194,7 +233,7 @@ jobs:
                 if [ "$missing" -ne 0 ]; then
                   exit 1
                 fi
-                echo "fuzz_parse passed on Linux and Windows on $HEAD_SHA: $url"
+                echo "fuzz_parse passed on Linux on $HEAD_SHA: $url"
                 exit 0
               fi
               echo "fuzz-head is $status on $HEAD_SHA: $url"
@@ -214,7 +253,7 @@ jobs:
   # A plain job, not a call to ci-gate.yml: rc-gate looks for the job named "heavy / heavy-gate".
   heavy-gate:
     if: ${{ always() }}
-    needs: [cross-os, msrv, exact-head-fuzz]
+    needs: [full-suite, windows-update, msrv, exact-head-fuzz]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

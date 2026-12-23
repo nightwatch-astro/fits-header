@@ -124,9 +124,10 @@ impl Header {
     /// did.
     ///
     /// The write is atomic and edits the real file in place: it writes a temp file in the
-    /// target's directory and renames it over the target. It follows symlinks (a symlinked
-    /// `path` stays a symlink; its target is edited) and, on Unix, preserves the target's file
-    /// mode. A crash or interruption cannot leave a truncated file.
+    /// target's directory, fsyncs it and renames it over the target. It follows symlinks (a
+    /// symlinked `path` stays a symlink; its target is edited) and, on Unix, preserves the
+    /// target's file mode, special bits included. A crash or interruption cannot leave a
+    /// truncated file, and an `Err` means the file is unchanged.
     ///
     /// Errors with [`FitsError::MissingEnd`] if the file has no `END` card, or
     /// [`FitsError::TruncatedHeader`] if it has one but ends before the header's 2880-byte
@@ -704,13 +705,18 @@ fn header_region_len(bytes: &[u8]) -> Result<usize> {
 
 /// Write `bytes` to `path` atomically, editing the real file in place.
 ///
-/// Follows symlinks: if `path` is a symlink, its canonical target is resolved first and both
-/// the temp file and the rename land in the target's directory, so the link is preserved and
-/// the file it points at is the one edited. The temp file is renamed over the target (an atomic
-/// replace), so a crash mid-write leaves the original file intact, never a truncated one. On
-/// Unix the target's file mode is copied onto the temp file before the rename, so a 0600 file
-/// stays 0600 instead of dropping to the umask default. Any failure after the temp file is
-/// created removes it.
+/// Follows symlinks: if `path` is a symlink, its canonical target is resolved first and the
+/// replacement lands in the target's directory, so the link is preserved and the file it points
+/// at is the one edited. [`tempfile::NamedTempFile`] creates a uniquely named temp file there
+/// and deletes it unless the rename succeeds. The bytes are written, the target's mode is
+/// copied on Unix (every bit, so setuid, setgid and sticky survive), the file is fsynced, and
+/// only then is it renamed over the target (on Windows a replacing `MoveFileExW`). Any failure
+/// before the rename returns `Err`, leaves the original untouched and leaves no temp file; a
+/// failed rename does the same, so a caller never sees `Err` for a file that changed.
+///
+/// After a successful rename, on Unix, the directory is fsynced so the rename is durable. That
+/// sync is best effort and its error is dropped: the replace has already happened, and
+/// returning `Err` would wrongly report the file as unchanged. Ownership is not copied.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     // Resolve symlinks so we edit the real file in place; fall back to `path` if it does not
     // yet exist (update_file always reads first, so it does).
@@ -719,41 +725,54 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let file_name = target.file_name().map(|n| n.to_string_lossy().into_owned());
-    let tmp_name = match file_name {
-        Some(name) => format!(".{name}.tmp-{}", std::process::id()),
-        None => format!(".fits-header.tmp-{}", std::process::id()),
-    };
-    let tmp_path = dir.join(tmp_name);
+    let name = target
+        .file_name()
+        .map_or_else(|| "fits-header".into(), |n| n.to_string_lossy());
 
-    let result = (|| {
-        fs::write(&tmp_path, bytes)?;
-        copy_mode(&target, &tmp_path)?;
-        fs::rename(&tmp_path, &target)?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&tmp_path);
-    }
-    result
+    // Guarded from creation: every `?` below drops `tmp`, which deletes it.
+    let mut tmp = tempfile::Builder::new()
+        .prefix(&format!(".{name}."))
+        .suffix(".tmp")
+        .tempfile_in(dir)?;
+    tmp.as_file_mut().write_all(bytes)?;
+    copy_mode(&target, tmp.as_file())?;
+    tmp.as_file().sync_all()?;
+    // On failure, `PersistError` drops its file handle and with it the temp file.
+    tmp.persist(&target).map_err(|e| e.error)?;
+    sync_dir(dir);
+    Ok(())
 }
 
-/// Copy `src`'s file permissions onto `dst`. No-op off Unix, and silently ignores a missing
-/// `src` (a freshly created file has no prior mode to preserve).
+/// Copy `src`'s file permissions, special bits included, onto the open file `dst`. Silently
+/// ignores a missing `src` (a freshly created file has no prior mode to preserve).
 #[cfg(unix)]
-fn copy_mode(src: &Path, dst: &Path) -> Result<()> {
+fn copy_mode(src: &Path, dst: &fs::File) -> Result<()> {
     match fs::metadata(src) {
-        Ok(meta) => fs::set_permissions(dst, meta.permissions())?,
+        Ok(meta) => dst.set_permissions(meta.permissions())?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(e.into()),
     }
     Ok(())
 }
 
+/// No-op off Unix: the file keeps the mode the temp file was created with.
 #[cfg(not(unix))]
-fn copy_mode(_src: &Path, _dst: &Path) -> Result<()> {
+fn copy_mode(_src: &Path, _dst: &fs::File) -> Result<()> {
     Ok(())
 }
+
+/// Best-effort fsync of `dir` after the rename. The error is ignored on purpose: the replace
+/// has already happened, so returning `Err` would wrongly report the file as unchanged.
+#[cfg(unix)]
+fn sync_dir(dir: &Path) {
+    if let Ok(dir) = fs::File::open(dir) {
+        let _ = dir.sync_all();
+    }
+}
+
+/// No-op off Unix: Windows has no directory fsync.
+#[cfg(not(unix))]
+fn sync_dir(_dir: &Path) {}
 
 #[cfg(test)]
 mod tests {
