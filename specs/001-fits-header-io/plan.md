@@ -16,7 +16,7 @@ crate is pure-Rust and MSVC-safe.
 
 ## Technical Context
 
-**Language/Version**: Rust (edition 2021), `rust-version = 1.74`.
+**Language/Version**: Rust (edition 2021), `rust-version = 1.100`.
 
 **Primary Dependencies**: `time` 0.3 (`parsing`, `formatting`) for ISO-8601 dates and Julian-day math;
 `thiserror` 2 for the error type; `serde` 1 behind an optional `serde` feature; `proptest` 1 (dev).

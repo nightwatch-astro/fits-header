@@ -21,14 +21,7 @@ pub fn parse(bytes: &[u8]) -> Result<Header> {
 /// `HIERARCH`, and unrecognized cards) so untouched cards serialize verbatim. `CONTINUE` runs are
 /// reassembled into a single logical value.
 pub(crate) fn parse_header(bytes: &[u8]) -> Result<Header> {
-    let cards: Vec<[u8; CARD_LEN]> = bytes
-        .chunks_exact(CARD_LEN)
-        .map(|c| {
-            let mut a = [b' '; CARD_LEN];
-            a.copy_from_slice(c);
-            a
-        })
-        .collect();
+    let cards: Vec<[u8; CARD_LEN]> = bytes.as_chunks::<CARD_LEN>().0.to_vec();
 
     let mut records = Vec::new();
     let mut i = 0;

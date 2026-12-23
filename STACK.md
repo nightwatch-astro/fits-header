@@ -2,7 +2,7 @@
 
 ## Language & toolchain
 
-- **Rust**, edition **2021**, `rust-version = 1.74`.
+- **Rust**, edition **2021**, `rust-version = 1.100`.
 - Stable toolchain with `rustfmt` + `clippy` (`rust-toolchain.toml`).
 - Task runner: **Task** (`Taskfile.yml`).
 

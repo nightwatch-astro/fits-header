@@ -21,7 +21,9 @@ fn fuzz_parse() {
         .with_iterations(0)
         .for_each(|bytes: &[u8]| {
             let kept: Vec<u8> = bytes
-                .chunks_exact(80)
+                .as_chunks::<80>()
+                .0
+                .iter()
                 .take_while(|card| String::from_utf8_lossy(&card[..8]).trim() != "END")
                 .flatten()
                 .copied()
