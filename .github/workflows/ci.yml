@@ -24,7 +24,7 @@ concurrency:
 jobs:
   # Decides which lanes run. The lanes are in .github/ci-lanes.yml.
   plan:
-    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions:
       contents: read
     with:
@@ -37,7 +37,7 @@ jobs:
   lint:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions:
       contents: read
     with:
@@ -78,7 +78,7 @@ jobs:
 
       # Caches follow sjors-agentic/ci-workflows docs/caching.md: rust-cache on hosted runners.
       # Only trusted runs save.
-      - uses: sjors-agentic/ci-workflows/actions/setup-ci@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
         with:
           install: none
           cargo-tools: cargo-nextest
@@ -100,7 +100,7 @@ jobs:
           echo "tag=v${version}" >> "$GITHUB_OUTPUT"
       - name: Publish dry run (release workflow)
         if: ${{ github.event_name == 'pull_request' }}
-        uses: sjors-agentic/ci-workflows/actions/publish-crates@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+        uses: sjors-agentic/ci-workflows/actions/publish-crates@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
         env:
           RUSTFLAGS: ""
         with:
@@ -121,7 +121,7 @@ jobs:
       # nextest with the ci profile (.config/nextest.toml): the 20 slowest tests go to the step
       # summary, from the JUnit report. Doctests run once, on shard 1 (this job has one shard).
       - name: Test
-        uses: sjors-agentic/ci-workflows/actions/test@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+        uses: sjors-agentic/ci-workflows/actions/test@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
         with:
           runner: nextest
           features: all-features
@@ -134,7 +134,7 @@ jobs:
   supply-chain:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['supply-chain'] }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/supply-chain.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/supply-chain.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions:
       contents: read
     with:
@@ -147,7 +147,7 @@ jobs:
   security:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).security }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/security.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/security.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions:
       contents: read
       actions: read
@@ -155,14 +155,14 @@ jobs:
   secrets-scan:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['secrets-scan'] }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/secrets-scan.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/secrets-scan.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions:
       contents: read
 
   pr-title:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['pr-title'] }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions: {}
 
   # The heavy tier (docs/test-tiers.md): Windows. It runs on dispatch, the ci:heavy label, a
@@ -185,7 +185,7 @@ jobs:
   ci-gate:
     if: ${{ always() }}
     needs: [plan, lint, rust, heavy, supply-chain, security, secrets-scan, pr-title]
-    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions: {}
     with:
       needs: ${{ toJSON(needs) }}
