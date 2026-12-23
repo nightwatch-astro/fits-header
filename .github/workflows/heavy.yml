@@ -2,7 +2,7 @@
 #
 # The heavy tier (T3): the full test suite on Linux, a Windows run of the file-update tests, the
 # minimum-Rust check and the exact-head fuzz certification. Only the file-update path differs per
-# OS (it replaces files through atomic-write-file; the parser has no OS-specific code), so Windows
+# OS (it replaces files through a tempfile rename; the parser has no OS-specific code), so Windows
 # runs only the tests that write files. It runs on dispatch, the ci:heavy label, the nightly
 # schedule and the release PR. ci-lanes.yml also forces it in the merge queue and on a push, and
 # heavy-gate needs the Windows job, so the queue fails when it fails.
@@ -91,7 +91,7 @@ jobs:
         run: cargo doc --no-deps --all-features
 
   # The tests that write files, on Windows. Header::update_file replaces the file through
-  # atomic-write-file, and Windows differs underneath: canonicalize returns \\?\ paths, a rename
+  # a tempfile rename, and Windows differs underneath: canonicalize returns \\?\ paths, a rename
   # over an existing file has its own rules, and an open handle blocks the rename. The parser and
   # the rest of the suite have no OS-specific code and run on Linux (full-suite).
   windows-update:
