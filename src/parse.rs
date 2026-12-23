@@ -26,149 +26,190 @@ pub(crate) fn parse_header(bytes: &[u8]) -> Result<Header> {
     let mut records = Vec::new();
     let mut i = 0;
     while i < cards.len() {
-        let card = cards[i];
-        let keyword = String::from_utf8_lossy(&card[..8]).trim().to_string();
-
-        if keyword == "END" {
+        let Some(record) = parse_record(&cards, &mut i) else {
             break;
-        }
-
-        let is_value = card.get(8) == Some(&b'=') && card.get(9) == Some(&b' ');
-
-        if is_value {
-            let field_str = String::from_utf8_lossy(&card[10..]);
-            let field = field_str.trim_start();
-            if field.starts_with('\'') {
-                // String value — may continue across CONTINUE cards.
-                let (mut content, mut comment, mut cont) = parse_string_field(field);
-                let mut raw = vec![card];
-                while cont && i + 1 < cards.len() {
-                    let next = cards[i + 1];
-                    let next_kw = String::from_utf8_lossy(&next[..8]).trim().to_string();
-                    if next_kw != "CONTINUE" {
-                        break;
-                    }
-                    // Confirmed continuation: drop the '&' marker before appending the next piece.
-                    content.pop();
-                    let next_field = String::from_utf8_lossy(&next[10..]);
-                    let nf = next_field.trim_start();
-                    let (piece, c2, cont2) = parse_string_field(nf);
-                    content.push_str(&piece);
-                    if c2.is_some() {
-                        comment = c2;
-                    }
-                    cont = cont2;
-                    raw.push(next);
-                    i += 1;
-                }
-                let content = content.trim_end().to_string();
-                records.push(crate::record::Record::from_raw(
-                    RecordKind::Value {
-                        keyword,
-                        value: Value::Str(content),
-                        comment,
-                    },
-                    raw,
-                ));
-            } else {
-                let (token, comment) = split_comment(field);
-                records.push(crate::record::Record::from_raw(
-                    RecordKind::Value {
-                        keyword,
-                        value: Value::Literal(token.trim().to_string()),
-                        comment,
-                    },
-                    vec![card],
-                ));
-            }
-        } else if keyword == "COMMENT" || keyword == "HISTORY" {
-            let text = String::from_utf8_lossy(&card[8..]).trim_end().to_string();
-            records.push(crate::record::Record::from_raw(
-                RecordKind::Commentary { keyword, text },
-                vec![card],
-            ));
-        } else if keyword.is_empty() {
-            let rest = String::from_utf8_lossy(&card[8..]);
-            if rest.trim().is_empty() {
-                records.push(crate::record::Record::from_raw(
-                    RecordKind::Opaque {
-                        text: String::new(),
-                    },
-                    vec![card],
-                ));
-            } else {
-                records.push(crate::record::Record::from_raw(
-                    RecordKind::Commentary {
-                        keyword,
-                        text: rest.trim_end().to_string(),
-                    },
-                    vec![card],
-                ));
-            }
-        } else if card.starts_with(b"HIERARCH ") {
-            let next_is_continue = cards
-                .get(i + 1)
-                .is_some_and(|next| String::from_utf8_lossy(&next[..8]).trim() == "CONTINUE");
-            if let Some((keyword, (mut value, mut comment), continues)) =
-                parse_hierarch_field(&card, next_is_continue)
-            {
-                let mut raw = vec![card];
-                if continues {
-                    while i + 1 < cards.len() {
-                        let next = cards[i + 1];
-                        if String::from_utf8_lossy(&next[..8]).trim() != "CONTINUE" {
-                            break;
-                        }
-                        let (piece, next_comment, next_continues) =
-                            parse_string_field(String::from_utf8_lossy(&next[10..]).trim_start());
-                        if let Value::Str(content) = &mut value {
-                            content.pop();
-                            content.push_str(&piece);
-                        }
-                        if next_comment.is_some() {
-                            comment = next_comment;
-                        }
-                        raw.push(next);
-                        i += 1;
-                        if !next_continues {
-                            break;
-                        }
-                    }
-                }
-                if let Value::Str(content) = &mut value {
-                    content.truncate(content.trim_end().len());
-                }
-                records.push(crate::record::Record::from_raw(
-                    RecordKind::Hierarch {
-                        keyword,
-                        value,
-                        comment,
-                    },
-                    raw,
-                ));
-            } else {
-                records.push(crate::record::Record::from_raw(
-                    RecordKind::Opaque {
-                        text: String::from_utf8_lossy(&card).trim_end().to_string(),
-                    },
-                    vec![card],
-                ));
-            }
-        } else {
-            // Non-standard / stray CONTINUE.
-            records.push(crate::record::Record::from_raw(
-                RecordKind::Opaque {
-                    text: String::from_utf8_lossy(&card).trim_end().to_string(),
-                },
-                vec![card],
-            ));
-        }
-
+        };
+        records.push(record);
         i += 1;
     }
 
     Ok(Header::from_records(records))
 }
+
+/// The keyword field (bytes 0..8) of a card, trimmed.
+fn card_keyword(card: &[u8; CARD_LEN]) -> String {
+    String::from_utf8_lossy(&card[..8]).trim().to_string()
+}
+
+/// Whether `card` is a `CONTINUE` card.
+fn is_continue(card: &[u8; CARD_LEN]) -> bool {
+    card_keyword(card) == "CONTINUE"
+}
+
+/// Parse the record starting at `cards[*i]`, or `None` at the `END` card. On return `*i` is the
+/// index of the last card the record consumed (more than one for a `CONTINUE` run).
+fn parse_record(cards: &[[u8; CARD_LEN]], i: &mut usize) -> Option<crate::record::Record> {
+    let card = cards[*i];
+    let keyword = card_keyword(&card);
+    if keyword == "END" {
+        return None;
+    }
+    Some(parse_card_record(cards, i, card, keyword))
+}
+
+fn parse_card_record(
+    cards: &[[u8; CARD_LEN]],
+    i: &mut usize,
+    card: [u8; CARD_LEN],
+    keyword: String,
+) -> crate::record::Record {
+    if card.get(8) == Some(&b'=') && card.get(9) == Some(&b' ') {
+        return parse_value_record(cards, i, keyword);
+    }
+    if keyword == "COMMENT" || keyword == "HISTORY" {
+        let text = String::from_utf8_lossy(&card[8..]).trim_end().to_string();
+        return record_from_card(RecordKind::Commentary { keyword, text }, card);
+    }
+    if keyword.is_empty() {
+        return parse_blank_keyword_record(card, keyword);
+    }
+    if card.starts_with(b"HIERARCH ") {
+        if let Some(record) = parse_hierarch_record(cards, i) {
+            return record;
+        }
+    }
+    // Malformed HIERARCH, non-standard or stray CONTINUE.
+    opaque_record(card)
+}
+
+fn record_from_card(kind: RecordKind, card: [u8; CARD_LEN]) -> crate::record::Record {
+    crate::record::Record::from_raw(kind, vec![card])
+}
+
+fn opaque_record(card: [u8; CARD_LEN]) -> crate::record::Record {
+    let text = String::from_utf8_lossy(&card).trim_end().to_string();
+    record_from_card(RecordKind::Opaque { text }, card)
+}
+
+/// A card with an empty keyword: fully blank is opaque, otherwise commentary.
+fn parse_blank_keyword_record(card: [u8; CARD_LEN], keyword: String) -> crate::record::Record {
+    let rest = String::from_utf8_lossy(&card[8..]);
+    let kind = if rest.trim().is_empty() {
+        RecordKind::Opaque {
+            text: String::new(),
+        }
+    } else {
+        RecordKind::Commentary {
+            keyword,
+            text: rest.trim_end().to_string(),
+        }
+    };
+    record_from_card(kind, card)
+}
+
+/// A `KEYWORD = value` card: a string (possibly continued) or a literal token.
+fn parse_value_record(
+    cards: &[[u8; CARD_LEN]],
+    i: &mut usize,
+    keyword: String,
+) -> crate::record::Record {
+    let card = cards[*i];
+    let field_str = String::from_utf8_lossy(&card[10..]);
+    let field = field_str.trim_start();
+    if !field.starts_with('\'') {
+        let (token, comment) = split_comment(field);
+        let kind = RecordKind::Value {
+            keyword,
+            value: Value::Literal(token.trim().to_string()),
+            comment,
+        };
+        return record_from_card(kind, card);
+    }
+
+    // String value — may continue across CONTINUE cards.
+    let (mut content, mut comment, mut cont) = parse_string_field(field);
+    let mut raw = vec![card];
+    while cont && *i + 1 < cards.len() {
+        let next = cards[*i + 1];
+        if !is_continue(&next) {
+            break;
+        }
+        // Confirmed continuation: drop the '&' marker before appending the next piece.
+        content.pop();
+        let next_field = String::from_utf8_lossy(&next[10..]);
+        let (piece, next_comment, next_cont) = parse_string_field(next_field.trim_start());
+        content.push_str(&piece);
+        if next_comment.is_some() {
+            comment = next_comment;
+        }
+        cont = next_cont;
+        raw.push(next);
+        *i += 1;
+    }
+    let content = content.trim_end().to_string();
+    crate::record::Record::from_raw(
+        RecordKind::Value {
+            keyword,
+            value: Value::Str(content),
+            comment,
+        },
+        raw,
+    )
+}
+
+/// A `HIERARCH` card with its `CONTINUE` run. `None` when the card is malformed, so the caller
+/// keeps it opaque.
+fn parse_hierarch_record(cards: &[[u8; CARD_LEN]], i: &mut usize) -> Option<crate::record::Record> {
+    let card = cards[*i];
+    let next_is_continue = cards.get(*i + 1).is_some_and(is_continue);
+    let (keyword, (mut value, mut comment), continues) =
+        parse_hierarch_field(&card, next_is_continue)?;
+    let mut raw = vec![card];
+    if continues {
+        while *i + 1 < cards.len() {
+            let next = cards[*i + 1];
+            if !is_continue(&next) {
+                break;
+            }
+            let (piece, next_comment, next_continues) =
+                parse_string_field(String::from_utf8_lossy(&next[10..]).trim_start());
+            append_continued_piece(&mut value, &piece);
+            if next_comment.is_some() {
+                comment = next_comment;
+            }
+            raw.push(next);
+            *i += 1;
+            if !next_continues {
+                break;
+            }
+        }
+    }
+    trim_string_value(&mut value);
+    Some(crate::record::Record::from_raw(
+        RecordKind::Hierarch {
+            keyword,
+            value,
+            comment,
+        },
+        raw,
+    ))
+}
+
+/// Drop the `&` continuation marker from a string value and append the next card's piece.
+fn append_continued_piece(value: &mut Value, piece: &str) {
+    if let Value::Str(content) = value {
+        content.pop();
+        content.push_str(piece);
+    }
+}
+
+/// Trim trailing padding from a string value.
+fn trim_string_value(value: &mut Value) {
+    if let Value::Str(content) = value {
+        content.truncate(content.trim_end().len());
+    }
+}
+
 fn parse_hierarch_field(
     card: &[u8; CARD_LEN],
     next_is_continue: bool,
@@ -306,6 +347,25 @@ mod tests {
         let h = parse_header(&block(&["OBJECT  = 'X'", "CONTINUE  'orphan'"])).unwrap();
         assert_eq!(h.get_str("OBJECT").unwrap(), Some("X"));
         assert!(matches!(h.cards()[1].kind, RecordKind::Opaque { .. }));
+    }
+
+    #[test]
+    fn hierarch_continue_run_spans_cards_and_takes_the_last_comment() {
+        let bytes = block(&[
+            "HIERARCH ESO OBS NAME = 'aaa&' / first",
+            "CONTINUE  'bbb&' / middle",
+            "CONTINUE  'ccc  ' / tail note",
+            "CONTINUE  'orphan'",
+        ]);
+        let h = parse_header(&bytes).unwrap();
+        assert_eq!(
+            h.get_str(crate::Key::hierarch("ESO OBS NAME")).unwrap(),
+            Some("aaabbbccc")
+        );
+        assert_eq!(h.cards()[0].comment(), Some("tail note"));
+        assert_eq!(h.cards().len(), 2, "the run ends where '&' stops");
+        assert!(matches!(h.cards()[1].kind, RecordKind::Opaque { .. }));
+        assert_eq!(&h.to_header_bytes()[..320], &bytes[..320]);
     }
 
     #[test]
