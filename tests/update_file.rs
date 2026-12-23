@@ -240,3 +240,41 @@ fn update_follows_symlink_and_preserves_mode() {
     let h = Header::parse(&after[..after.len() - data.len()]).unwrap();
     assert_eq!(h.get_str("OBJECT").unwrap(), Some("NGC 7000"));
 }
+
+/// When the replacement cannot be created, the update errors, the original bytes stay as they
+/// were and the directory holds no temp file. A read-only directory makes the temp file
+/// impossible to create; the target file itself stays writable, so an implementation that fell
+/// back to writing in place would change the original and fail this test.
+#[cfg(unix)]
+#[test]
+fn failed_replace_leaves_original_bytes_and_no_temp_file() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir =
+        std::env::temp_dir().join(format!("fits-header-failed-replace-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("target.fits");
+    let mut original = build(&["OBJECT  = 'M31     '"]);
+    original.extend_from_slice(&[0x33u8; 64]);
+    fs::write(&path, &original).unwrap();
+
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+    let can_create = fs::File::create(dir.join("probe")).is_ok();
+    let result = Header::update_file(&path, |h| {
+        h.set("OBJECT", "NGC 7000")?;
+        Ok(())
+    });
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+
+    // Root ignores directory permissions, so the failure cannot be provoked there.
+    if !can_create {
+        assert!(matches!(result, Err(fits_header::FitsError::Io(_))));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        let names: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["target.fits"], "no temp file left behind");
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}

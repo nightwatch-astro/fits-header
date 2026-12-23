@@ -13,6 +13,7 @@ use crate::record::{
 use crate::value::{FromCard, IntoValue};
 use crate::write;
 use crate::{BLOCK_LEN, CARD_LEN};
+use atomic_write_file::AtomicWriteFile;
 use std::fs;
 use std::io::Write as _;
 use std::path::Path;
@@ -704,54 +705,21 @@ fn header_region_len(bytes: &[u8]) -> Result<usize> {
 
 /// Write `bytes` to `path` atomically, editing the real file in place.
 ///
-/// Follows symlinks: if `path` is a symlink, its canonical target is resolved first and both
-/// the temp file and the rename land in the target's directory, so the link is preserved and
-/// the file it points at is the one edited. The temp file is renamed over the target (an atomic
-/// replace), so a crash mid-write leaves the original file intact, never a truncated one. On
-/// Unix the target's file mode is copied onto the temp file before the rename, so a 0600 file
-/// stays 0600 instead of dropping to the umask default. Any failure after the temp file is
-/// created removes it.
+/// Follows symlinks: if `path` is a symlink, its canonical target is resolved first and the
+/// replacement lands in the target's directory, so the link is preserved and the file it points
+/// at is the one edited. [`AtomicWriteFile`] writes a uniquely named temp file in that
+/// directory, fsyncs it, renames it over the target and (on Unix) fsyncs the directory, so a
+/// crash mid-write leaves the original file intact, never a truncated one. On Unix the target's
+/// mode (and, where the process may, its owner) carries over to the replacement, so a 0600 file
+/// stays 0600. Dropping the file before `commit` removes the temp file, so any failure leaves
+/// no temp file behind.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     // Resolve symlinks so we edit the real file in place; fall back to `path` if it does not
     // yet exist (update_file always reads first, so it does).
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let dir = target
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let file_name = target.file_name().map(|n| n.to_string_lossy().into_owned());
-    let tmp_name = match file_name {
-        Some(name) => format!(".{name}.tmp-{}", std::process::id()),
-        None => format!(".fits-header.tmp-{}", std::process::id()),
-    };
-    let tmp_path = dir.join(tmp_name);
-
-    let result = (|| {
-        fs::write(&tmp_path, bytes)?;
-        copy_mode(&target, &tmp_path)?;
-        fs::rename(&tmp_path, &target)?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&tmp_path);
-    }
-    result
-}
-
-/// Copy `src`'s file permissions onto `dst`. No-op off Unix, and silently ignores a missing
-/// `src` (a freshly created file has no prior mode to preserve).
-#[cfg(unix)]
-fn copy_mode(src: &Path, dst: &Path) -> Result<()> {
-    match fs::metadata(src) {
-        Ok(meta) => fs::set_permissions(dst, meta.permissions())?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e.into()),
-    }
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn copy_mode(_src: &Path, _dst: &Path) -> Result<()> {
+    let mut file = AtomicWriteFile::open(&target)?;
+    file.write_all(bytes)?;
+    file.commit()?;
     Ok(())
 }
 
