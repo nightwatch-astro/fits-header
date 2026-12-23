@@ -1,7 +1,8 @@
 # Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
 #
-# The heavy tier (T3): the Windows and macOS legs. It runs on dispatch, the ci:heavy label, the
-# nightly schedule and the release PR, so a platform regression still blocks a release.
+# The heavy tier (T3): the Windows leg (the crate has no macOS-specific code). It runs on
+# dispatch, the ci:heavy label, the nightly schedule and the release PR, so a platform regression
+# still blocks a release. ci-lanes.yml also forces it in the merge queue and on a push.
 #
 # A pull_request run leaves out the Bolero binary (fuzz_parse). Nightly and dispatch runs include
 # it. A release PR still certifies it on the exact head: exact-head-fuzz waits for the fuzz-head.yml
@@ -34,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         # Verify the crate stays MSVC-safe and std-only across platforms.
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     defaults:
       run:
         shell: bash
@@ -142,8 +143,8 @@ jobs:
           cargo check --locked --all-features
 
   # Certifies fuzz_parse on the exact head of a release PR without running it in the pull_request
-  # event. fuzz-head.yml runs it on Linux, Windows and macOS on the head commit when release-please
-  # pushes the branch. This job waits for that run and for a successful job on each of the three
+  # event. fuzz-head.yml runs it on Linux and Windows on the head commit when release-please
+  # pushes the branch. This job waits for that run and for a successful job on each of the two
   # platforms, so heavy / heavy-gate (which rc-gate reads) stays pending until all pass and fails
   # when any leg fails, is missing or never appears. Any other event has nothing to wait for: the
   # merge queue, a push, a dispatch and nightly run fuzz_parse themselves.
@@ -169,7 +170,7 @@ jobs:
             echo "Not a release PR: nothing to wait for."
             exit 0
           fi
-          legs=("fuzz (ubuntu-latest)" "fuzz (windows-latest)" "fuzz (macos-latest)")
+          legs=("fuzz (ubuntu-latest)" "fuzz (windows-latest)")
           started=$SECONDS
           while :; do
             row=$(gh api "repos/$REPO/actions/workflows/fuzz-head.yml/runs?head_sha=$HEAD_SHA&per_page=30" \
@@ -193,7 +194,7 @@ jobs:
                 if [ "$missing" -ne 0 ]; then
                   exit 1
                 fi
-                echo "fuzz_parse passed on Linux, Windows and macOS on $HEAD_SHA: $url"
+                echo "fuzz_parse passed on Linux and Windows on $HEAD_SHA: $url"
                 exit 0
               fi
               echo "fuzz-head is $status on $HEAD_SHA: $url"

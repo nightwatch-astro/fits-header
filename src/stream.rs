@@ -44,8 +44,10 @@ pub(crate) fn is_end_card(card: &[u8]) -> bool {
 /// ```
 pub fn header_len(bytes: &[u8]) -> Result<usize> {
     let index = bytes
-        .chunks_exact(CARD_LEN)
-        .position(is_end_card)
+        .as_chunks::<CARD_LEN>()
+        .0
+        .iter()
+        .position(|card| is_end_card(card))
         .ok_or(FitsError::MissingEnd)?;
     let len = ((index + 1) * CARD_LEN).div_ceil(BLOCK_LEN) * BLOCK_LEN;
     if len > bytes.len() {
@@ -121,7 +123,11 @@ impl Header {
             bytes.resize(start + BLOCK_LEN, 0);
             let got = read_up_to(&mut reader, &mut bytes[start..])?;
             bytes.truncate(start + got);
-            let has_end = bytes[start..].chunks_exact(CARD_LEN).any(is_end_card);
+            let has_end = bytes[start..]
+                .as_chunks::<CARD_LEN>()
+                .0
+                .iter()
+                .any(|card| is_end_card(card));
             if got < BLOCK_LEN {
                 return Err(if has_end {
                     FitsError::TruncatedHeader

@@ -191,7 +191,7 @@ fn push(out: &mut Vec<u8>, card: [u8; CARD_LEN]) {
 }
 
 fn pad_to_block(out: &mut Vec<u8>, fill: u8) {
-    while out.len() % BLOCK_LEN != 0 {
+    while !out.len().is_multiple_of(BLOCK_LEN) {
         out.push(fill);
     }
 }

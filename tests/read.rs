@@ -55,7 +55,7 @@ fn reassembles_continue() {
 fn stops_at_end() {
     let mut bytes = build(&["OBJECT  = 'X       '"]);
     bytes.extend(card("BOGUS   = 'Y       '"));
-    while bytes.len() % 2880 != 0 {
+    while !bytes.len().is_multiple_of(2880) {
         bytes.push(b' ');
     }
     let h = Header::parse(&bytes).unwrap();

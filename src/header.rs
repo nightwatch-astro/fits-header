@@ -692,7 +692,7 @@ impl Header {
 /// `END`, rounded up to a [`BLOCK_LEN`] multiple. Scans the same way [`Header::parse`] does, so
 /// this always agrees with what parsing would consume.
 fn header_region_len(bytes: &[u8]) -> Result<usize> {
-    for (i, card) in bytes.chunks_exact(CARD_LEN).enumerate() {
+    for (i, card) in bytes.as_chunks::<CARD_LEN>().0.iter().enumerate() {
         let keyword = String::from_utf8_lossy(&card[..8]).trim().to_string();
         if keyword == "END" {
             let raw_len = (i + 1) * CARD_LEN;

@@ -2,7 +2,7 @@
 
 ## Language & toolchain
 
-- **Rust**, edition **2021**, `rust-version = 1.74`.
+- **Rust**, edition **2021**, `rust-version = 1.100`.
 - Stable toolchain with `rustfmt` + `clippy` (`rust-toolchain.toml`).
 - Task runner: **Task** (`Taskfile.yml`).
 
@@ -23,7 +23,7 @@ Apache-2.0 (`LICENSE`, `Cargo.toml` `license = "Apache-2.0"`).
 ## Quality gates
 
 - `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `cargo doc` — via `task verify`
-  and in GitHub Actions CI (Linux, Windows, macOS).
+  and in GitHub Actions CI (Linux, Windows).
 - `pre-commit`: hygiene hooks + `cargo fmt`/`cargo clippy` + `gitleaks` secret scan on push.
 
 ## Release
