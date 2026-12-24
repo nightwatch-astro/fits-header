@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.1](https://github.com/nightwatch-astro/fits-header/compare/v0.5.0...v0.5.1) (2026-12-24)
+
+
+### Features
+
+* bounded reader API, header_len, copy_with_edit, card_room and set_trimming_comment ([18aec28](https://github.com/nightwatch-astro/fits-header/commit/18aec2898cb637cd465052bcd4004b7d9dc0a4ce))
+* bounded reader API, header_len, copy_with_edit, card_room, set_trimming_comment ([#70](https://github.com/nightwatch-astro/fits-header/issues/70)) ([18aec28](https://github.com/nightwatch-astro/fits-header/commit/18aec2898cb637cd465052bcd4004b7d9dc0a4ce))
+* require Rust 1.100 and drop the macOS CI legs ([#68](https://github.com/nightwatch-astro/fits-header/issues/68)) ([3c0dbca](https://github.com/nightwatch-astro/fits-header/commit/3c0dbca903df30bbdab166929596b88b3f74c8bf))
+
+
+### Bug Fixes
+
+* **deps:** update cargo minor and patch ([#38](https://github.com/nightwatch-astro/fits-header/issues/38)) ([f7c8e2d](https://github.com/nightwatch-astro/fits-header/commit/f7c8e2d1a801427342b1e5c55b0a3731661b6d3a))
+* replace files through atomic-write-file and test the update path on Windows ([#71](https://github.com/nightwatch-astro/fits-header/issues/71)) ([ed25d6a](https://github.com/nightwatch-astro/fits-header/commit/ed25d6ae91731e01b7e0892fac65d2db7a891ff1))
+
 ## [0.5.0](https://github.com/nightwatch-astro/fits-header/compare/v0.4.3...v0.5.0) (2026-10-19)
 
 
