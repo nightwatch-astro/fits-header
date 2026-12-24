@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   release-please:
-    uses: sjors-agentic/ci-workflows/.github/workflows/release-please.yml@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/release-please.yml@f1a83732a5cf5fa5349ee0bcdf66a12e9eab0215 # v3.8.1
     permissions:
       contents: write
       pull-requests: write
@@ -56,7 +56,7 @@ jobs:
       # The shared composite checks the tag against the families file, skips a version crates.io
       # already has, exchanges this workflow's OIDC identity for a short-lived token and runs
       # cargo publish --locked. The trusted publisher keeps naming this file and no environment.
-      - uses: sjors-agentic/ci-workflows/actions/publish-crates@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
+      - uses: sjors-agentic/ci-workflows/actions/publish-crates@f1a83732a5cf5fa5349ee0bcdf66a12e9eab0215 # v3.8.1
         with:
           tag: ${{ needs.release-please.outputs.tag_name }}
           package-contents: block

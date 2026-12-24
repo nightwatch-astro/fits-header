@@ -58,7 +58,7 @@ jobs:
           toolchain: stable
           components: clippy
 
-      - uses: sjors-agentic/ci-workflows/actions/setup-ci@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@f1a83732a5cf5fa5349ee0bcdf66a12e9eab0215 # v3.8.1
         with:
           install: none
           cargo-tools: cargo-nextest
@@ -119,7 +119,7 @@ jobs:
         with:
           toolchain: stable
 
-      - uses: sjors-agentic/ci-workflows/actions/setup-ci@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@f1a83732a5cf5fa5349ee0bcdf66a12e9eab0215 # v3.8.1
         with:
           install: none
           cargo-tools: cargo-nextest
