@@ -24,7 +24,7 @@ concurrency:
 jobs:
   # Decides which lanes run. The lanes are in .github/ci-lanes.yml.
   plan:
-    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
     permissions:
       contents: read
     with:
@@ -37,7 +37,7 @@ jobs:
   lint:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
     permissions:
       contents: read
     with:
@@ -87,7 +87,7 @@ jobs:
 
       # Caches follow sjors-agentic/ci-workflows docs/caching.md: rust-cache on hosted runners.
       # Only trusted runs save.
-      - uses: sjors-agentic/ci-workflows/actions/setup-ci@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
         with:
           install: none
           cargo-tools: cargo-nextest
@@ -109,11 +109,12 @@ jobs:
           echo "tag=v${version}" >> "$GITHUB_OUTPUT"
       - name: Publish dry run (release workflow)
         if: ${{ github.event_name == 'pull_request' }}
-        uses: sjors-agentic/ci-workflows/actions/publish-crates@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
+        uses: sjors-agentic/ci-workflows/actions/publish-crates@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
         env:
           RUSTFLAGS: ""
         with:
           tag: ${{ steps.tag.outputs.tag }}
+          package-contents: block
           environment: none
           dry-run: "true"
 
@@ -130,7 +131,7 @@ jobs:
       # nextest with the ci profile (.config/nextest.toml): the 20 slowest tests go to the step
       # summary, from the JUnit report. Doctests run once, on shard 1 (this job has one shard).
       - name: Test
-        uses: sjors-agentic/ci-workflows/actions/test@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
+        uses: sjors-agentic/ci-workflows/actions/test@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
         with:
           runner: nextest
           features: all-features
@@ -145,11 +146,12 @@ jobs:
   static-checks:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['static-checks'] }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/static-checks.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/static-checks.yml@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
     permissions:
       contents: read
       actions: read
     with:
+      package-contents: block
       # A release PR gets a full audit, not the diff of its changed files: a changelog or manifest
       # edit would otherwise audit nothing. The dependency review still compares the PR's base and
       # head. v3.0.0 audits the PR's merge checkout and has no `ref` input, so the exact head is a
@@ -159,7 +161,7 @@ jobs:
   pr-title:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['pr-title'] }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
     permissions: {}
 
   # The heavy tier (docs/test-tiers.md): the Linux full suite, the Windows file-update tests, msrv
@@ -183,7 +185,7 @@ jobs:
   ci-gate:
     if: ${{ always() }}
     needs: [plan, lint, rust, heavy, static-checks, pr-title]
-    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@63a8cb9af0ad46cc45a2ea78c8176a1be8b8cbdf # v3.8.0
     permissions: {}
     with:
       needs: ${{ toJSON(needs) }}
