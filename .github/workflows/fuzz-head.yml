@@ -49,7 +49,7 @@ jobs:
         with:
           toolchain: stable
 
-      - uses: sjors-agentic/ci-workflows/actions/setup-ci@436728dc76a82bf22beb4c8f85431796657c7e2e # v3.10.3
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@3a824314def9799e7e9aced630590e0cea259900 # v3.16.0
         with:
           install: none
           cargo-tools: cargo-nextest
