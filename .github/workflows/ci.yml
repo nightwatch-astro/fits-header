@@ -46,7 +46,7 @@ jobs:
       clippy-features: all
       # Dead code, unused dependencies, duplication and complexity: warn only (no hygiene-enforce).
       hygiene: all
-      # Vendored agent tooling and the SpecKit scaffold (managed by APM / spec-kit, copied per
+      # Vendored agent tooling and the SpecKit scaffold (managed by spec-kit, copied per
       # agent): same globs as HYGIENE_EXCLUDE in Taskfile.yml.
       hygiene-exclude-paths: |-
         .agents/**

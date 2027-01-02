@@ -33,3 +33,4 @@ decisions that want your input (defaults chosen so work can proceed).
 - **Branch completion**: PR #1 merged to `main`.
 - **APM packages are unpinned** (`@srobroek-agentic` → marketplace HEAD); `apm audit` warns of drift.
   Left unpinned; pin with `#tag`/`#sha` when reproducibility matters.
+  *Superseded: the repository no longer uses APM.*

@@ -22,7 +22,7 @@ vars:
   # HYGIENE_CHECKS is not set here: the shared default is all, as in CI, and a root value would
   # override the checks the hygiene-deps hook passes on the command line.
   HYGIENE_ENFORCE: none
-  # Vendored agent tooling and the SpecKit scaffold (managed by APM / spec-kit, copied per agent),
+  # Vendored agent tooling and the SpecKit scaffold (managed by spec-kit, copied per agent),
   # as lint.yml's hygiene-exclude-paths in ci.yml.
   HYGIENE_EXCLUDE: |-
     .agents/**

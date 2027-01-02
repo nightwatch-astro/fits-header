@@ -34,6 +34,4 @@ Apache-2.0 (`LICENSE`, `Cargo.toml` `license = "Apache-2.0"`).
 
 ## Agentic tooling
 
-- **APM** (`apm.yml` / `apm.lock.yaml`): `language-rust`, `lsp-rust` (rust-analyzer), `speckit` +
-  `steering-speckit`, `hooks-attribution-guard`, `steering-git-workflow`, `release-please`.
 - **SpecKit** scaffolded under `.specify/` with `/speckit-*` commands.

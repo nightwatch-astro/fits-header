@@ -268,7 +268,4 @@ __pycache__/
 *.rs.bk
 # Cargo.lock IS committed for this crate (it is a leaf, publishable library).
 
-
-# APM dependencies
-apm_modules/
 .task/
