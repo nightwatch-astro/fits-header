@@ -18,7 +18,7 @@ A pure-Rust FITS header reader/writer: parse all cards from a FITS file, CRUD si
 - **Header-scoped, not data-owning.** This crate never fabricates pixel data. Creating a
   file means appending caller-owned bytes after `to_header_bytes()`; editing a file means
   `Header::update_file`, which preserves the existing data unit byte-for-byte.
-- **No AI attribution in commits.** A pre-commit `git commit` guard enforces this.
+- **No AI attribution in commits.**
 
 ## AGENTS Layering
 

@@ -24,9 +24,6 @@ lanes:
       - "!CONTRIBUTING.md"
       - "!RELEASING.md"
       - "!STACK.md"
-      - "!apm.yml"
-      - "!apm.lock.yaml"
-      - "!.lsp.json"
       - "!release-please-config.json"
   # The heavy tier: the Linux full suite, the Windows file-update tests, msrv and the exact-head fuzz. No paths: a heavy lane takes none.
   heavy:
